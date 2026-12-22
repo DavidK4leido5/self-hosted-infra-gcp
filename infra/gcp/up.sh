@@ -80,6 +80,8 @@ ssh "${SSH_OPTS[@]}" "dev@${APP_IP}" 'sudo mkdir -p /opt/shortener && sudo tar -
 step "Build and start app stack on app VM"
 ssh "${SSH_OPTS[@]}" "dev@${APP_IP}" 'bash -s' <<'REMOTE'
 set -euo pipefail
+sudo pkill -f 'docker compose up -d --build' >/dev/null 2>&1 || true
+sleep 1
 cd /opt/shortener
 sudo rm -f /tmp/shortener-up.exit
 nohup sudo bash -c 'docker compose up -d --build > /tmp/shortener-up.log 2>&1; echo $? > /tmp/shortener-up.exit' >/dev/null 2>&1 < /dev/null &
