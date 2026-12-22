@@ -144,6 +144,21 @@ a container that was explicitly killed, so the controller does this work.
 Stop the autoscaler before scaling replicas manually. Use `-run-for 3m` to stop
 it automatically after a drill.
 
+## Fleet dashboard
+
+`dashboard/` is a frontend-only control room for demonstrating the autoscaler.
+It runs on a scripted three-minute mock story by default, labelled **Mock
+data**, and can also poll a snapshot API. It has no backend component and is
+deployed to GitHub Pages by `.github/workflows/dashboard-pages.yml`.
+
+    cd dashboard
+    npm install
+    npm run dev
+
+Press `F` for presentation mode and `Esc` to leave. See
+[dashboard/README.md](dashboard/README.md) for the snapshot contract, state
+previews, keyboard controls, and Pages setup.
+
 ## Graceful shutdown
 
 On SIGTERM or SIGINT, gateway, auth, and links switch `/readyz` to 503, wait 7

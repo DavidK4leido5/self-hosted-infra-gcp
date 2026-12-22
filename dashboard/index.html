@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#141A21" />
+    <meta name="description" content="Real-time operations dashboard for the Shortener autoscaling fleet." />
+    <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
+    <title>Shortener Fleet</title>
+    <script>
+      try {
+        var savedTheme = localStorage.getItem("shortener-fleet-theme");
+        if (savedTheme === "light") {
+          document.documentElement.dataset.theme = "light";
+          document.documentElement.style.background = "#F4F6F8";
+        }
+      } catch (error) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
