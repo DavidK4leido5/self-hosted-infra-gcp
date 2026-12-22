@@ -24,3 +24,27 @@ this file. A retest gets a new ID and references the original test.
 - Pass condition: `TestHealthz` passes; HTTP status 200 and JSON with `"status": "ok"`.
 - Result: PASS
 - Evidence: [runs/T-002-go-test.txt](runs/T-002-go-test.txt)
+
+## T-003: create a link and follow its redirect against Postgres
+
+- Date: <DATE>
+- Stage: integration
+- Commit: <COMMIT>
+- Environment: local, Git Bash on Windows, Docker PostgreSQL 17
+- Commands:
+  - `curl -sS -i -X POST http://127.0.0.1:8082/api/links -H 'Content-Type: application/json' -d '{"url":"https://example.com/"}'`
+  - `curl -sS -i http://127.0.0.1:8082/<code>`
+- Pass condition: `POST` returns 201 with a code; `GET /<code>` returns 302 with `Location: https://example.com/`; the row is present in `links`.
+- Result: PASS
+- Evidence: [runs/T-003-create-link.txt](runs/T-003-create-link.txt), [runs/T-003-redirect.txt](runs/T-003-redirect.txt), [runs/T-003-db-row.txt](runs/T-003-db-row.txt)
+
+## T-004: links unit tests
+
+- Date: <DATE>
+- Stage: unit
+- Commit: <COMMIT>
+- Environment: local, Git Bash on Windows
+- Command: `go test -v ./...`
+- Pass condition: `TestHealthz`, `TestCreateLink`, `TestCreateLinkRejectsInvalidURL`, `TestRedirect`, and `TestRedirectNotFound` pass.
+- Result: PASS
+- Evidence: [runs/T-004-go-test.txt](runs/T-004-go-test.txt)
