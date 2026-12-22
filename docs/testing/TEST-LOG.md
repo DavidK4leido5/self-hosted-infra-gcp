@@ -5,9 +5,9 @@ this file. A retest gets a new ID and references the original test.
 
 ## T-001: links health endpoint over HTTP
 
-- Date: <DATE>
+- Date: 2026-12-22
 - Stage: smoke
-- Commit: <COMMIT>
+- Commit: 6845fba
 - Environment: local, Git Bash on Windows
 - Command: `curl -sS -i http://127.0.0.1:8082/healthz`
 - Pass condition: HTTP 200, `Content-Type: application/json`, and body `{"status":"ok"}`.
@@ -16,9 +16,9 @@ this file. A retest gets a new ID and references the original test.
 
 ## T-002: links health endpoint unit test
 
-- Date: <DATE>
+- Date: 2026-12-22
 - Stage: unit
-- Commit: <COMMIT>
+- Commit: 6845fba
 - Environment: local, Git Bash on Windows
 - Command: `go test -v ./...`
 - Pass condition: `TestHealthz` passes; HTTP status 200 and JSON with `"status": "ok"`.
@@ -27,9 +27,9 @@ this file. A retest gets a new ID and references the original test.
 
 ## T-003: create a link and follow its redirect against Postgres
 
-- Date: <DATE>
+- Date: 2026-12-22
 - Stage: integration
-- Commit: <COMMIT>
+- Commit: 2c25b96
 - Environment: local, Git Bash on Windows, Docker PostgreSQL 17
 - Commands:
   - `curl -sS -i -X POST http://127.0.0.1:8082/api/links -H 'Content-Type: application/json' -d '{"url":"https://example.com/"}'`
@@ -40,9 +40,9 @@ this file. A retest gets a new ID and references the original test.
 
 ## T-004: links unit tests
 
-- Date: <DATE>
+- Date: 2026-12-22
 - Stage: unit
-- Commit: <COMMIT>
+- Commit: 2c25b96
 - Environment: local, Git Bash on Windows
 - Command: `go test -v ./...`
 - Pass condition: `TestHealthz`, `TestCreateLink`, `TestCreateLinkRejectsInvalidURL`, `TestRedirect`, and `TestRedirectNotFound` pass.
@@ -51,7 +51,7 @@ this file. A retest gets a new ID and references the original test.
 
 ## S-001: missing go.sum entry for puddle
 
-- Date: <DATE>
+- Date: 2026-12-22
 - Stage: setup
 - Command: `go run ./cmd/links`
 - Error: `missing go.sum entry for module providing package github.com/jackc/puddle/v2`
