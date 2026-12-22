@@ -1,0 +1,12 @@
+.env
+.env.local
+*.local
+
+/bin/
+/dist/
+*.exe
+
+coverage.out
+
+.DS_Store
+Thumbs.db
