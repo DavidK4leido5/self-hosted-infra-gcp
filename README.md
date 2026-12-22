@@ -22,3 +22,5 @@ It listens on `127.0.0.1:8082` by default. Set `HOST` and `PORT` to change the
 address, for example:
 
     HOST=0.0.0.0 PORT=9000 go run ./cmd/links
+
+Done
