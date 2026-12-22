@@ -1,0 +1,35 @@
+?   	shortener/cmd/adduser	[no test files]
+?   	shortener/cmd/auth	[no test files]
+?   	shortener/cmd/gateway	[no test files]
+?   	shortener/cmd/links	[no test files]
+=== RUN   TestHashAndVerifyPassword
+--- PASS: TestHashAndVerifyPassword (0.25s)
+PASS
+ok  	shortener/internal/auth	(cached)
+=== RUN   TestHealthz
+--- PASS: TestHealthz (0.00s)
+=== RUN   TestPublicRedirectDoesNotCallAuth
+--- PASS: TestPublicRedirectDoesNotCallAuth (0.00s)
+=== RUN   TestProtectedRouteRequiresSession
+--- PASS: TestProtectedRouteRequiresSession (0.00s)
+=== RUN   TestProtectedRouteForwardsTrustedIdentity
+--- PASS: TestProtectedRouteForwardsTrustedIdentity (0.00s)
+=== RUN   TestInternalEndpointIsNotPublic
+--- PASS: TestInternalEndpointIsNotPublic (0.00s)
+=== RUN   TestAuthUnavailableFailsClosed
+2026/12/22 11:35:23 ERROR validate session err="auth validate status 500"
+--- PASS: TestAuthUnavailableFailsClosed (0.04s)
+PASS
+ok  	shortener/internal/gateway	1.741s
+=== RUN   TestHealthz
+--- PASS: TestHealthz (0.00s)
+=== RUN   TestCreateLink
+--- PASS: TestCreateLink (0.00s)
+=== RUN   TestCreateLinkRejectsInvalidURL
+--- PASS: TestCreateLinkRejectsInvalidURL (0.00s)
+=== RUN   TestRedirect
+--- PASS: TestRedirect (0.00s)
+=== RUN   TestRedirectNotFound
+--- PASS: TestRedirectNotFound (0.00s)
+PASS
+ok  	shortener/internal/links	(cached)

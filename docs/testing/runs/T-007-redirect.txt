@@ -1,0 +1,8 @@
+HTTP/1.1 302 Found
+Content-Length: 43
+Content-Type: text/html; charset=utf-8
+Date: Tue, 22 Dec 2026 03:32:29 GMT
+Location: https://example.com/
+
+<a href="https://example.com/">Found</a>.
+

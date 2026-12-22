@@ -1,0 +1,66 @@
+package main
+
+import (
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"time"
+
+	"shortener/internal/gateway"
+)
+
+func main() {
+	host := os.Getenv("HOST")
+	if host == "" {
+		host = "127.0.0.1"
+	}
+
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+
+	authURL, err := serviceURL("AUTH_URL", "http://127.0.0.1:8081")
+	if err != nil {
+		slog.Error("invalid AUTH_URL", "err", err)
+		os.Exit(1)
+	}
+	linksURL, err := serviceURL("LINKS_URL", "http://127.0.0.1:8082")
+	if err != nil {
+		slog.Error("invalid LINKS_URL", "err", err)
+		os.Exit(1)
+	}
+
+	srv := &http.Server{
+		Addr:              net.JoinHostPort(host, port),
+		Handler:           gateway.NewHandler(gateway.Config{AuthURL: authURL, LinksURL: linksURL}),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	slog.Info("gateway listening", "addr", srv.Addr, "auth", authURL.String(), "links", linksURL.String())
+	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		slog.Error("gateway stopped", "err", err)
+		os.Exit(1)
+	}
+}
+
+func serviceURL(envName, fallback string) (*url.URL, error) {
+	raw := os.Getenv(envName)
+	if raw == "" {
+		raw = fallback
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return nil, err
+	}
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, fmt.Errorf("%s must be an absolute http or https URL", envName)
+	}
+	return u, nil
+}
