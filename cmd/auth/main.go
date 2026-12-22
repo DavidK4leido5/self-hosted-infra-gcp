@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"shortener/internal/auth"
+	"shortener/internal/lifecycle"
 	"shortener/internal/metrics"
 )
 
@@ -49,9 +50,10 @@ func main() {
 
 	m := metrics.New("auth")
 	app := auth.NewHandler(auth.NewPostgresStore(pool), secureCookies)
+	gate := &lifecycle.Gate{}
 	mux := http.NewServeMux()
 	mux.Handle("GET /metrics", m.Handler())
-	mux.Handle("/", m.Middleware(app))
+	mux.Handle("/", gate.Middleware(m.Middleware(app)))
 
 	srv := &http.Server{
 		Addr:              net.JoinHostPort(host, port),
@@ -60,7 +62,7 @@ func main() {
 	}
 
 	slog.Info("auth listening", "addr", srv.Addr, "secure_cookies", secureCookies)
-	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+	if err := lifecycle.Run(srv, gate, lifecycle.DefaultDrain); err != nil {
 		slog.Error("auth stopped", "err", err)
 		os.Exit(1)
 	}

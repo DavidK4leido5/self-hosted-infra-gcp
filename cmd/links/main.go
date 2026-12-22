@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"shortener/internal/lifecycle"
 	"shortener/internal/links"
 	"shortener/internal/metrics"
 )
@@ -47,9 +48,10 @@ func main() {
 
 	m := metrics.New("links")
 	app := links.NewHandler(links.NewPostgresStore(pool))
+	gate := &lifecycle.Gate{}
 	mux := http.NewServeMux()
 	mux.Handle("GET /metrics", m.Handler())
-	mux.Handle("/", m.Middleware(app))
+	mux.Handle("/", gate.Middleware(m.Middleware(app)))
 
 	srv := &http.Server{
 		Addr:              net.JoinHostPort(host, port),
@@ -58,7 +60,7 @@ func main() {
 	}
 
 	slog.Info("links listening", "addr", srv.Addr)
-	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+	if err := lifecycle.Run(srv, gate, lifecycle.DefaultDrain); err != nil {
 		slog.Error("links stopped", "err", err)
 		os.Exit(1)
 	}

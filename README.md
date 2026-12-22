@@ -14,7 +14,7 @@ Aiven PostgreSQL, without Kubernetes.
 
 ## Run the local stack
 
-Requirements: Docker Desktop, Git Bash, and Go 1.22 or newer for the admin
+Requirements: Docker Desktop, Git Bash, and Go 1.27 or newer for the admin
 command and tests.
 
     cp .env.example .env
@@ -36,7 +36,8 @@ Open http://127.0.0.1:8080 or use curl through the Envoy edge.
 
 Gateway routes:
 
-- `GET /healthz`
+- `GET /healthz` (liveness)
+- `GET /readyz` (readiness; Envoy health checks use this)
 - `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`
 - `POST /api/links` (requires a valid session cookie)
 - `GET /{code}` (public redirect)
@@ -82,6 +83,45 @@ Reload Prometheus after editing rules:
 Reload Envoy after editing its config:
 
     docker compose restart envoy
+
+## Load tests
+
+`loadtest/redirect.js` drives public redirects through Envoy with k6. Pass a
+valid link code, and set `TARGET_URL` if the link does not target
+`https://example.com/`:
+
+    k6 run -e CODE=<code> -e MODE=constant -e RATE=10 -e DURATION=20s loadtest/redirect.js
+    k6 run -e CODE=<code> -e MODE=ramp -e RAMP_TO=120 -e RAMP_UP=30s -e HOLD=45s -e RAMP_DOWN=20s loadtest/redirect.js
+
+The ramp scenario starts at 5 requests/second, climbs to 120 requests/second,
+holds, and ramps back to 5. It is the load source for the autoscaling drill.
+
+## Autoscaler
+
+`cmd/autoscaler` reads the gateway and links request rates from Prometheus and
+changes their replica counts through Compose. Build and run it from the project
+root:
+
+    go build -o bin/autoscaler.exe ./cmd/autoscaler
+    ./bin/autoscaler.exe -interval 5s -cooldown 15s -target-rps 20 -min-replicas 1 -max-replicas 4
+
+The local policy targets 20 requests/second per replica. It scales up when the
+current replicas would need more than that, and scales down only when the
+per-replica rate is below half the target and the cooldown has elapsed. It adds
+at most two replicas or removes at most one per adjustment. At startup it reads
+the actual replica counts from `docker compose ps` so manual scale changes do
+not become stale Prometheus observations. The target is deliberately low so
+the drill is visible on one laptop; it is not a production capacity number.
+
+Stop the autoscaler before scaling replicas manually. Use `-run-for 3m` to stop
+it automatically after a drill.
+
+## Graceful shutdown
+
+On SIGTERM or SIGINT, gateway, auth, and links switch `/readyz` to 503, wait 7
+seconds for Envoy health checks to remove them from their clusters, then stop
+the HTTP server gracefully. Compose allows 20 seconds before killing a
+container. This is what makes scaling down without dropped requests possible.
 
 ## Host development
 

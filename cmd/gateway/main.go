@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"shortener/internal/gateway"
+	"shortener/internal/lifecycle"
 	"shortener/internal/metrics"
 )
 
@@ -37,9 +38,10 @@ func main() {
 
 	m := metrics.New("gateway")
 	app := gateway.NewHandler(gateway.Config{AuthURL: authURL, LinksURL: linksURL})
+	gate := &lifecycle.Gate{}
 	mux := http.NewServeMux()
 	mux.Handle("GET /metrics", m.Handler())
-	mux.Handle("/", m.Middleware(app))
+	mux.Handle("/", gate.Middleware(m.Middleware(app)))
 
 	srv := &http.Server{
 		Addr:              net.JoinHostPort(host, port),
@@ -51,7 +53,7 @@ func main() {
 	}
 
 	slog.Info("gateway listening", "addr", srv.Addr, "auth", authURL.String(), "links", linksURL.String())
-	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+	if err := lifecycle.Run(srv, gate, lifecycle.DefaultDrain); err != nil {
 		slog.Error("gateway stopped", "err", err)
 		os.Exit(1)
 	}

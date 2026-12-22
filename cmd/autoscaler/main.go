@@ -20,6 +20,7 @@ import (
 
 type serviceState struct {
 	name       string
+	replicas   int
 	lastChange time.Time
 }
 
@@ -95,7 +96,34 @@ func main() {
 	}
 
 	slog.Info("autoscaler started", "prometheus", a.promURL, "target_rps", a.targetRPS, "min", a.minReplicas, "max", a.maxReplicas, "interval", a.interval, "cooldown", a.cooldown)
+	a.initializeReplicas(ctx)
 	a.run(ctx)
+}
+
+// initializeReplicas reads the actual Compose replica counts once at startup.
+// Prometheus discovery can lag after a manual scale-down, so it is not used as
+// the startup source of truth.
+func (a *autoscaler) initializeReplicas(ctx context.Context) {
+	cmd := exec.CommandContext(ctx, "docker", "compose", "ps", "--format", "{{.Service}}")
+	cmd.Dir = a.composeDir
+	out, err := cmd.Output()
+	if err != nil {
+		slog.Warn("could not initialize replica counts from Compose", "err", err)
+		return
+	}
+	counts := make(map[string]int)
+	for _, line := range strings.Split(string(out), "\n") {
+		name := strings.TrimSpace(line)
+		if name != "" {
+			counts[name]++
+		}
+	}
+	for _, svc := range a.services {
+		if n := counts[svc.name]; n > 0 {
+			svc.replicas = n
+			slog.Info("initial replica count", "service", svc.name, "replicas", n)
+		}
+	}
 }
 
 func (a *autoscaler) run(ctx context.Context) {
@@ -112,18 +140,16 @@ func (a *autoscaler) run(ctx context.Context) {
 
 func (a *autoscaler) tick(ctx context.Context) {
 	now := time.Now()
-	current := make(map[string]int, len(a.services))
-	rpsByService := make(map[string]float64, len(a.services))
-	healthyByService := make(map[string]int, len(a.services))
-	desiredByService := make(map[string]int, len(a.services))
+	next := make(map[string]int, len(a.services))
+	changed := make(map[string]bool, len(a.services))
 
 	for _, svc := range a.services {
-		cur, err := a.query(ctx, fmt.Sprintf(`count(up{job="%s"})`, svc.name))
+		observedF, err := a.query(ctx, fmt.Sprintf(`count(up{job="%s"})`, svc.name))
 		if err != nil {
 			slog.Warn("skipping tick: replica count unavailable", "service", svc.name, "err", err)
 			return
 		}
-		healthy, err := a.query(ctx, fmt.Sprintf(`count(up{job="%s"} == 1)`, svc.name))
+		healthyF, err := a.query(ctx, fmt.Sprintf(`count(up{job="%s"} == 1)`, svc.name))
 		if err != nil {
 			slog.Warn("skipping tick: healthy replica count unavailable", "service", svc.name, "err", err)
 			return
@@ -133,24 +159,22 @@ func (a *autoscaler) tick(ctx context.Context) {
 			slog.Warn("skipping tick: request rate unavailable", "service", svc.name, "err", err)
 			return
 		}
-		if cur < 1 || healthy < 1 {
-			slog.Warn("skipping tick: no healthy replicas", "service", svc.name, "replicas", cur, "healthy", healthy)
+		observed := int(math.Round(observedF))
+		healthy := int(math.Round(healthyF))
+		if observed < 1 || healthy < 1 {
+			slog.Warn("skipping tick: no healthy replicas", "service", svc.name, "observed", observed, "healthy", healthy)
 			return
 		}
-		current[svc.name] = int(math.Round(cur))
-		healthyByService[svc.name] = int(math.Round(healthy))
-		rpsByService[svc.name] = rps
-		desiredByService[svc.name] = desiredReplicas(rps, a.targetRPS, a.minReplicas, a.maxReplicas)
-	}
 
-	next := make(map[string]int, len(a.services))
-	changed := make(map[string]bool, len(a.services))
-	for _, svc := range a.services {
-		cur := current[svc.name]
-		healthy := healthyByService[svc.name]
-		rps := rpsByService[svc.name]
+		// Prometheus discovery lags Docker Compose by a few seconds. Keep the
+		// authoritative replica count in memory so a scale-up of one service
+		// cannot pass a stale count for the other service back to Compose.
+		if svc.replicas == 0 {
+			svc.replicas = observed
+		}
+		cur := svc.replicas
 		perReplica := rps / float64(healthy)
-		desired := desiredByService[svc.name]
+		desired := desiredReplicas(rps, a.targetRPS, a.minReplicas, a.maxReplicas)
 		n := cur
 		action := "none"
 		switch {
@@ -174,7 +198,8 @@ func (a *autoscaler) tick(ctx context.Context) {
 		}
 		slog.Info("autoscaler tick",
 			"service", svc.name,
-			"current", cur,
+			"current_replicas", cur,
+			"observed_replicas", observed,
 			"healthy", healthy,
 			"rps", round2(rps),
 			"per_replica_rps", round2(perReplica),
@@ -196,7 +221,8 @@ func (a *autoscaler) tick(ctx context.Context) {
 	}
 	for _, svc := range a.services {
 		if changed[svc.name] {
-			slog.Info("scale applied", "service", svc.name, "from", current[svc.name], "to", next[svc.name])
+			slog.Info("scale applied", "service", svc.name, "from", svc.replicas, "to", next[svc.name])
+			svc.replicas = next[svc.name]
 			svc.lastChange = time.Now()
 		}
 	}

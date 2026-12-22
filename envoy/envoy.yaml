@@ -94,11 +94,11 @@ static_resources:
                       port_value: 8080
       health_checks:
         timeout: 1s
-        interval: 3s
+        interval: 2s
         unhealthy_threshold: 2
         healthy_threshold: 2
         http_health_check:
-          path: "/healthz"
+          path: "/readyz"
 
     - name: auth
       type: STRICT_DNS
@@ -116,11 +116,11 @@ static_resources:
                       port_value: 8081
       health_checks:
         timeout: 1s
-        interval: 3s
+        interval: 2s
         unhealthy_threshold: 2
         healthy_threshold: 2
         http_health_check:
-          path: "/healthz"
+          path: "/readyz"
 
     - name: links
       type: STRICT_DNS
@@ -138,11 +138,11 @@ static_resources:
                       port_value: 8082
       health_checks:
         timeout: 1s
-        interval: 3s
+        interval: 2s
         unhealthy_threshold: 2
         healthy_threshold: 2
         http_health_check:
-          path: "/healthz"
+          path: "/readyz"
 
 admin:
   address:

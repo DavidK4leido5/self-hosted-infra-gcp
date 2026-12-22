@@ -6,6 +6,7 @@ import { check } from 'k6';
 // uses RAMP_TO/RAMP_UP/HOLD/RAMP_DOWN stages.
 const BASE_URL = __ENV.BASE_URL || 'http://127.0.0.1:8080';
 const CODE = __ENV.CODE || '';
+const TARGET_URL = __ENV.TARGET_URL || 'https://example.com/';
 const MODE = __ENV.MODE || 'constant';
 
 function positiveNumber(value, fallback) {
@@ -58,6 +59,6 @@ export default function () {
   const res = http.get(`${BASE_URL}/${CODE}`, { redirects: 0 });
   check(res, {
     'redirect status is 302': (r) => r.status === 302,
-    'location is expected': (r) => r.headers['Location'] === 'https://example.com/',
+    'location is expected': (r) => r.headers['Location'] === TARGET_URL,
   });
 }
