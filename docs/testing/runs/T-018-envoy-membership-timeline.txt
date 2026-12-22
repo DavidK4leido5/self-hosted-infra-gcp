@@ -1,0 +1,17 @@
+14:52:22 cluster.gateway.membership_healthy: 1 cluster.links.membership_healthy: 1 
+14:52:32 cluster.gateway.membership_healthy: 1 cluster.links.membership_healthy: 1 
+14:52:43 cluster.gateway.membership_healthy: 1 cluster.links.membership_healthy: 1 
+14:52:53 cluster.gateway.membership_healthy: 1 cluster.links.membership_healthy: 2 
+14:53:04 cluster.gateway.membership_healthy: 3 cluster.links.membership_healthy: 1 
+14:53:15 cluster.gateway.membership_healthy: 3 cluster.links.membership_healthy: 3 
+14:53:27 cluster.gateway.membership_healthy: 4 cluster.links.membership_healthy: 1 
+14:53:37 cluster.gateway.membership_healthy: 3 cluster.links.membership_healthy: 4 
+14:53:48 cluster.gateway.membership_healthy: 3 cluster.links.membership_healthy: 4 
+14:53:59 cluster.gateway.membership_healthy: 4 cluster.links.membership_healthy: 4 
+14:54:09 cluster.gateway.membership_healthy: 4 cluster.links.membership_healthy: 4 
+14:54:19 cluster.gateway.membership_healthy: 4 cluster.links.membership_healthy: 4 
+14:54:30 cluster.gateway.membership_healthy: 3 cluster.links.membership_healthy: 3 
+14:54:40 cluster.gateway.membership_healthy: 2 cluster.links.membership_healthy: 2 
+14:54:51 cluster.gateway.membership_healthy: 2 cluster.links.membership_healthy: 2 
+14:55:01 cluster.gateway.membership_healthy: 2 cluster.links.membership_healthy: 1 
+14:55:12 cluster.gateway.membership_healthy: 1 cluster.links.membership_healthy: 1 

@@ -174,3 +174,83 @@ this file. A retest gets a new ID and references the original test.
 - Pass condition: four targets are up (gateway, auth, links, envoy); service request metrics are present after traffic; Grafana has the provisioned "Shortener overview" dashboard with six panels; public `GET /metrics` returns 404 while internal scraping continues to work.
 - Result: PASS
 - Evidence: [runs/T-014-prometheus-targets.txt](runs/T-014-prometheus-targets.txt), [runs/T-014-prometheus-up.txt](runs/T-014-prometheus-up.txt), [runs/T-014-prometheus-metrics.txt](runs/T-014-prometheus-metrics.txt), [runs/T-014-prometheus-ready.txt](runs/T-014-prometheus-ready.txt), [runs/T-014-grafana.txt](runs/T-014-grafana.txt), [runs/T-014-traffic.txt](runs/T-014-traffic.txt), [runs/T-014-public-metrics-blocked.txt](runs/T-014-public-metrics-blocked.txt)
+
+
+## T-015: k6 baseline redirect load, first attempt
+
+- Date: 2026-12-22
+- Stage: load
+- Commit: 4298411
+- Environment: local, Docker Compose behind Envoy, k6 2.4.0
+- Command: `k6 run -e CODE=he43pqz2 -e MODE=constant -e RATE=10 -e DURATION=20s loadtest/redirect.js`
+- Pass condition: 0% failed HTTP requests, p95 latency below 500ms, and both checks succeed (status 302 and expected Location).
+- Result: FAIL
+- Failure: the test link `he43pqz2` targeted `https://example.com/observability`, while the script expected `https://example.com/`. The "location is expected" check failed for all 201 requests. HTTP thresholds passed (0% failures, p95 13.13ms).
+- Fix: rerun with a link whose target matches the expected URL, and made the expected target configurable with TARGET_URL.
+- Retest: T-016.
+- Evidence: [runs/T-015-k6-baseline.txt](runs/T-015-k6-baseline.txt)
+
+## T-016: k6 baseline redirect load retest
+
+- Date: 2026-12-22
+- Stage: load
+- Commit: 4298411
+- Environment: local, Docker Compose behind Envoy, k6 2.4.0
+- Command: `k6 run -e CODE=nugiq57e -e MODE=constant -e RATE=10 -e DURATION=20s loadtest/redirect.js`
+- Pass condition: 0% failed HTTP requests, p95 latency below 500ms, and both checks succeed.
+- Result: PASS
+- Observed: 201 HTTP requests, 10.04 requests/second, 100% checks, 0% failures, p95 13.82ms.
+- Evidence: [runs/T-016-k6-baseline-retest.txt](runs/T-016-k6-baseline-retest.txt)
+
+## T-017: autoscaler and lifecycle unit tests
+
+- Date: 2026-12-22
+- Stage: unit
+- Commit: e7fae38
+- Environment: local, Git Bash on Windows
+- Command: `go test -v ./...`
+- Pass condition: all existing tests pass; `TestDesiredReplicas` passes; `TestReadyzReflectsDraining` passes.
+- Result: PASS
+- Evidence: [runs/T-017-go-test.txt](runs/T-017-go-test.txt)
+
+## T-018: autoscaling drill, first attempt
+
+- Date: 2026-12-22
+- Stage: load
+- Commit: 4298411
+- Environment: local, Docker Compose, Prometheus, k6 ramp 5 to 120 requests/second
+- Command: `./bin/autoscaler.exe -interval 5s -cooldown 15s -target-rps 20 -min-replicas 1 -max-replicas 4 -run-for 3m` with the ramp scenario from loadtest/redirect.js.
+- Pass condition: replicas scale up under load and back down after it, with no failed HTTP requests (k6 threshold `http_req_failed rate<0.01`).
+- Result: FAIL
+- Observed: k6 failed 942 of 8489 requests (11.09%); both checks succeeded 88.90%; p95 latency 192.31ms; 35 iterations dropped. The autoscaler scaled gateway and links, but requested rates jumped 1 -> 2 -> 4 and back to 1 in both services.
+- Failure: when scaling one service, the autoscaler rebuilt the Compose command using Prometheus-observed replica counts for both services. Prometheus discovery lagged Compose, so a stale count for the other service was passed back to Compose and reverted its recent scale-up (for example links 2 -> 1). Those unnecessary scale-downs produced 503 bursts. Scale-down also sent SIGTERM to replicas before Envoy had removed them.
+- Fix: track the authoritative replica count in memory, initialize it from Compose at startup, and add a readiness drain before process shutdown.
+- Retest: T-019 and T-020.
+- Evidence: [runs/T-018-autoscaler.log](runs/T-018-autoscaler.log), [runs/T-018-k6-autoscale.txt](runs/T-018-k6-autoscale.txt), [runs/T-018-envoy-membership-timeline.txt](runs/T-018-envoy-membership-timeline.txt), [runs/T-018-compose-ps.txt](runs/T-018-compose-ps.txt), [runs/T-018-envoy-stats-final.txt](runs/T-018-envoy-stats-final.txt)
+
+## T-019: autoscaling drill, second attempt
+
+- Date: 2026-12-22
+- Stage: load
+- Commit: 4298411 plus the local in-memory replica-state patch
+- Environment: local, Docker Compose, Prometheus, k6 ramp 5 to 120 requests/second
+- Command: same autoscaler and k6 variables as T-018.
+- Pass condition: same as T-018.
+- Result: FAIL
+- Observed: k6 failed 436 of 8513 requests (5.12%); both checks succeeded 94.87%; p95 latency 112.33ms; 11 iterations dropped. The run started from stale Prometheus replica observations (4 gateway / 3 links while Compose had 1 each), so the autoscaler spent the start of the ramp scaling down. Scale-down still dropped requests because readiness drain had not been added yet.
+- Failure: autoscaler initialization relied on lagging Prometheus target counts; scale-down had no drain period.
+- Fix: initialize replica counts from `docker compose ps`, add `/readyz` with a 7s drain before graceful HTTP shutdown, use /readyz for Envoy health checks, and raise the container stop grace period.
+- Retest: T-020.
+- Evidence: [runs/T-019-autoscaler.log](runs/T-019-autoscaler.log), [runs/T-019-k6-autoscale.txt](runs/T-019-k6-autoscale.txt), [runs/T-019-envoy-membership-timeline.txt](runs/T-019-envoy-membership-timeline.txt), [runs/T-019-compose-ps.txt](runs/T-019-compose-ps.txt), [runs/T-019-envoy-stats-final.txt](runs/T-019-envoy-stats-final.txt)
+
+## T-020: autoscaling drill retest
+
+- Date: 2026-12-22
+- Stage: load
+- Commit: e7fae38
+- Environment: local, Docker Compose, Prometheus, k6 ramp 5 to 120 requests/second
+- Command: same autoscaler and k6 variables as T-018 and T-019.
+- Pass condition: replicas scale up under load and back to one after it; 0% failed HTTP requests; both checks succeed; final Envoy membership is one replica per service.
+- Result: PASS
+- Observed: 8524 requests, 100% checks, 0% failures, p95 32.84ms, 0 dropped iterations. Gateway and links scaled 1 -> 2 at 15:09:18, 2 -> 4 at 15:09:40, 4 -> 3 at 15:10:49, 3 -> 2 at 15:11:13, and 2 -> 1 at 15:11:37. Final Envoy membership was one healthy gateway and one healthy links replica.
+- Evidence: [runs/T-020-autoscaler.log](runs/T-020-autoscaler.log), [runs/T-020-k6-autoscale.txt](runs/T-020-k6-autoscale.txt), [runs/T-020-envoy-membership-timeline.txt](runs/T-020-envoy-membership-timeline.txt), [runs/T-020-compose-ps.txt](runs/T-020-compose-ps.txt), [runs/T-020-envoy-stats-final.txt](runs/T-020-envoy-stats-final.txt)

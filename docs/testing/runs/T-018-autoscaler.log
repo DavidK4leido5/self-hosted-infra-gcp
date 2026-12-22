@@ -1,0 +1,73 @@
+2026/12/22 14:52:22 INFO autoscaler started prometheus=http://127.0.0.1:9090 target_rps=20 min=1 max=4 interval=5s cooldown=15s
+2026/12/22 14:52:22 INFO autoscaler tick service=gateway current=1 healthy=1 rps=0 per_replica_rps=0 target_rps=20 desired=1 action=none
+2026/12/22 14:52:22 INFO autoscaler tick service=links current=1 healthy=1 rps=0 per_replica_rps=0 target_rps=20 desired=1 action=none
+2026/12/22 14:52:27 INFO autoscaler tick service=gateway current=1 healthy=1 rps=0 per_replica_rps=0 target_rps=20 desired=1 action=none
+2026/12/22 14:52:27 INFO autoscaler tick service=links current=1 healthy=1 rps=0.44 per_replica_rps=0.44 target_rps=20 desired=1 action=none
+2026/12/22 14:52:32 INFO autoscaler tick service=gateway current=1 healthy=1 rps=2.2 per_replica_rps=2.2 target_rps=20 desired=1 action=none
+2026/12/22 14:52:32 INFO autoscaler tick service=links current=1 healthy=1 rps=4.56 per_replica_rps=4.56 target_rps=20 desired=1 action=none
+2026/12/22 14:52:37 INFO autoscaler tick service=gateway current=1 healthy=1 rps=8.32 per_replica_rps=8.32 target_rps=20 desired=1 action=none
+2026/12/22 14:52:37 INFO autoscaler tick service=links current=1 healthy=1 rps=12.48 per_replica_rps=12.48 target_rps=20 desired=1 action=none
+2026/12/22 14:52:42 INFO autoscaler tick service=gateway current=1 healthy=1 rps=18.32 per_replica_rps=18.32 target_rps=20 desired=1 action=none
+2026/12/22 14:52:42 INFO autoscaler tick service=links current=1 healthy=1 rps=24.2 per_replica_rps=24.2 target_rps=20 desired=2 action=scale-up
+2026/12/22 14:52:45 INFO scale applied service=links from=1 to=2
+2026/12/22 14:52:50 INFO autoscaler tick service=gateway current=1 healthy=1 rps=49.76 per_replica_rps=49.76 target_rps=20 desired=3 action=scale-up
+2026/12/22 14:52:50 INFO autoscaler tick service=links current=1 healthy=1 rps=39.8 per_replica_rps=39.8 target_rps=20 desired=2 action=cooldown
+2026/12/22 14:52:54 INFO scale applied service=gateway from=1 to=3
+2026/12/22 14:52:59 INFO autoscaler tick service=gateway current=2 healthy=2 rps=66.92 per_replica_rps=33.46 target_rps=20 desired=4 action=cooldown
+2026/12/22 14:52:59 INFO autoscaler tick service=links current=2 healthy=1 rps=64.04 per_replica_rps=64.04 target_rps=20 desired=4 action=cooldown
+2026/12/22 14:53:04 INFO autoscaler tick service=gateway current=3 healthy=3 rps=80.4 per_replica_rps=26.8 target_rps=20 desired=4 action=cooldown
+2026/12/22 14:53:04 INFO autoscaler tick service=links current=1 healthy=1 rps=80.12 per_replica_rps=80.12 target_rps=20 desired=4 action=scale-up
+2026/12/22 14:53:07 INFO scale applied service=links from=1 to=3
+2026/12/22 14:53:12 INFO autoscaler tick service=gateway current=3 healthy=3 rps=102.04 per_replica_rps=34.01 target_rps=20 desired=4 action=scale-up
+2026/12/22 14:53:12 INFO autoscaler tick service=links current=1 healthy=1 rps=91.88 per_replica_rps=91.88 target_rps=20 desired=4 action=cooldown
+2026/12/22 14:53:21 INFO scale applied service=gateway from=3 to=4
+2026/12/22 14:53:26 INFO autoscaler tick service=gateway current=3 healthy=3 rps=118.68 per_replica_rps=39.56 target_rps=20 desired=4 action=cooldown
+2026/12/22 14:53:26 INFO autoscaler tick service=links current=3 healthy=1 rps=78.68 per_replica_rps=78.68 target_rps=20 desired=4 action=scale-up
+2026/12/22 14:53:34 INFO scale applied service=links from=3 to=4
+2026/12/22 14:53:40 INFO autoscaler tick service=gateway current=4 healthy=3 rps=109.56 per_replica_rps=36.52 target_rps=20 desired=4 action=none
+2026/12/22 14:53:40 INFO autoscaler tick service=links current=3 healthy=3 rps=64.84 per_replica_rps=21.61 target_rps=20 desired=4 action=cooldown
+2026/12/22 14:53:45 INFO autoscaler tick service=gateway current=3 healthy=3 rps=109.24 per_replica_rps=36.41 target_rps=20 desired=4 action=scale-up
+2026/12/22 14:53:45 INFO autoscaler tick service=links current=4 healthy=4 rps=77.96 per_replica_rps=19.49 target_rps=20 desired=4 action=none
+2026/12/22 14:53:48 INFO scale applied service=gateway from=3 to=4
+2026/12/22 14:53:53 INFO autoscaler tick service=gateway current=3 healthy=3 rps=98.2 per_replica_rps=32.73 target_rps=20 desired=4 action=cooldown
+2026/12/22 14:53:53 INFO autoscaler tick service=links current=4 healthy=4 rps=81.71 per_replica_rps=20.43 target_rps=20 desired=4 action=none
+2026/12/22 14:53:58 INFO autoscaler tick service=gateway current=4 healthy=4 rps=87.12 per_replica_rps=21.78 target_rps=20 desired=4 action=none
+2026/12/22 14:53:58 INFO autoscaler tick service=links current=4 healthy=4 rps=69.58 per_replica_rps=17.39 target_rps=20 desired=4 action=none
+2026/12/22 14:54:03 INFO autoscaler tick service=gateway current=4 healthy=4 rps=71.36 per_replica_rps=17.84 target_rps=20 desired=4 action=none
+2026/12/22 14:54:03 INFO autoscaler tick service=links current=4 healthy=4 rps=59.05 per_replica_rps=14.76 target_rps=20 desired=3 action=hold
+2026/12/22 14:54:08 INFO autoscaler tick service=gateway current=4 healthy=4 rps=46.95 per_replica_rps=11.74 target_rps=20 desired=3 action=hold
+2026/12/22 14:54:08 INFO autoscaler tick service=links current=4 healthy=4 rps=51.33 per_replica_rps=12.83 target_rps=20 desired=3 action=hold
+2026/12/22 14:54:13 INFO autoscaler tick service=gateway current=4 healthy=4 rps=26.01 per_replica_rps=6.5 target_rps=20 desired=2 action=scale-down
+2026/12/22 14:54:13 INFO autoscaler tick service=links current=4 healthy=4 rps=28.16 per_replica_rps=7.04 target_rps=20 desired=2 action=scale-down
+2026/12/22 14:54:15 INFO scale applied service=gateway from=4 to=3
+2026/12/22 14:54:15 INFO scale applied service=links from=4 to=3
+2026/12/22 14:54:20 INFO autoscaler tick service=gateway current=4 healthy=4 rps=8.71 per_replica_rps=2.18 target_rps=20 desired=1 action=cooldown
+2026/12/22 14:54:20 INFO autoscaler tick service=links current=4 healthy=3 rps=7.87 per_replica_rps=2.62 target_rps=20 desired=1 action=cooldown
+2026/12/22 14:54:25 INFO autoscaler tick service=gateway current=3 healthy=3 rps=1.71 per_replica_rps=0.57 target_rps=20 desired=1 action=cooldown
+2026/12/22 14:54:25 INFO autoscaler tick service=links current=3 healthy=3 rps=1.13 per_replica_rps=0.38 target_rps=20 desired=1 action=cooldown
+2026/12/22 14:54:30 INFO autoscaler tick service=gateway current=3 healthy=3 rps=0 per_replica_rps=0 target_rps=20 desired=1 action=scale-down
+2026/12/22 14:54:30 INFO autoscaler tick service=links current=3 healthy=3 rps=0 per_replica_rps=0 target_rps=20 desired=1 action=scale-down
+2026/12/22 14:54:32 INFO scale applied service=gateway from=3 to=2
+2026/12/22 14:54:32 INFO scale applied service=links from=3 to=2
+2026/12/22 14:54:37 INFO autoscaler tick service=gateway current=3 healthy=3 rps=0 per_replica_rps=0 target_rps=20 desired=1 action=cooldown
+2026/12/22 14:54:37 INFO autoscaler tick service=links current=3 healthy=3 rps=0 per_replica_rps=0 target_rps=20 desired=1 action=cooldown
+2026/12/22 14:54:42 INFO autoscaler tick service=gateway current=3 healthy=2 rps=0 per_replica_rps=0 target_rps=20 desired=1 action=cooldown
+2026/12/22 14:54:42 INFO autoscaler tick service=links current=3 healthy=2 rps=0 per_replica_rps=0 target_rps=20 desired=1 action=cooldown
+2026/12/22 14:54:47 INFO autoscaler tick service=gateway current=3 healthy=2 rps=0 per_replica_rps=0 target_rps=20 desired=1 action=scale-down
+2026/12/22 14:54:47 INFO autoscaler tick service=links current=2 healthy=2 rps=0 per_replica_rps=0 target_rps=20 desired=1 action=scale-down
+2026/12/22 14:54:50 INFO scale applied service=gateway from=3 to=2
+2026/12/22 14:54:50 INFO scale applied service=links from=2 to=1
+2026/12/22 14:54:55 INFO autoscaler tick service=gateway current=2 healthy=2 rps=0 per_replica_rps=0 target_rps=20 desired=1 action=cooldown
+2026/12/22 14:54:55 INFO autoscaler tick service=links current=2 healthy=1 rps=0 per_replica_rps=0 target_rps=20 desired=1 action=cooldown
+2026/12/22 14:55:00 INFO autoscaler tick service=gateway current=2 healthy=2 rps=0 per_replica_rps=0 target_rps=20 desired=1 action=cooldown
+2026/12/22 14:55:00 INFO autoscaler tick service=links current=2 healthy=1 rps=0 per_replica_rps=0 target_rps=20 desired=1 action=cooldown
+2026/12/22 14:55:05 INFO autoscaler tick service=gateway current=2 healthy=2 rps=0 per_replica_rps=0 target_rps=20 desired=1 action=scale-down
+2026/12/22 14:55:05 INFO autoscaler tick service=links current=1 healthy=1 rps=0 per_replica_rps=0 target_rps=20 desired=1 action=none
+2026/12/22 14:55:07 INFO scale applied service=gateway from=2 to=1
+2026/12/22 14:55:12 INFO autoscaler tick service=gateway current=2 healthy=2 rps=0 per_replica_rps=0 target_rps=20 desired=1 action=cooldown
+2026/12/22 14:55:12 INFO autoscaler tick service=links current=1 healthy=1 rps=0 per_replica_rps=0 target_rps=20 desired=1 action=none
+2026/12/22 14:55:17 INFO autoscaler tick service=gateway current=2 healthy=1 rps=0 per_replica_rps=0 target_rps=20 desired=1 action=cooldown
+2026/12/22 14:55:17 INFO autoscaler tick service=links current=1 healthy=1 rps=0 per_replica_rps=0 target_rps=20 desired=1 action=none
+2026/12/22 14:55:22 INFO autoscaler tick service=gateway current=1 healthy=1 rps=0 per_replica_rps=0 target_rps=20 desired=1 action=none
+2026/12/22 14:55:22 INFO autoscaler tick service=links current=1 healthy=1 rps=0 per_replica_rps=0 target_rps=20 desired=1 action=none
+2026/12/22 14:55:22 INFO autoscaler stopped

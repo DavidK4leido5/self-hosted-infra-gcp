@@ -1,0 +1,10 @@
+NAME                                   IMAGE                                                                     COMMAND                  SERVICE        CREATED          STATUS                    PORTS
+self-hosted-infra-gcp-alert-sink-1     sha256:9a71c3c6861b325988d7e21ed83040631309b37196709cc333440ff55f2ae058   "/service"               alert-sink     34 minutes ago   Up 34 minutes             
+self-hosted-infra-gcp-alertmanager-1   prom/alertmanager:v0.35.1                                                 "/bin/alertmanager -…"   alertmanager   34 minutes ago   Up 34 minutes             127.0.0.1:9093->9093/tcp
+self-hosted-infra-gcp-auth-1           shortener-auth:local                                                      "/service"               auth           3 minutes ago    Up 3 minutes              
+self-hosted-infra-gcp-db-1             postgres:17                                                               "docker-entrypoint.s…"   db             46 minutes ago   Up 46 minutes (healthy)   127.0.0.1:5432->5432/tcp
+self-hosted-infra-gcp-envoy-1          envoyproxy/envoy:v1.39.6                                                  "/docker-entrypoint.…"   envoy          46 minutes ago   Up 3 minutes              127.0.0.1:8080->8080/tcp, 127.0.0.1:9901->9901/tcp
+self-hosted-infra-gcp-gateway-1        shortener-gateway:local                                                   "/service"               gateway        3 minutes ago    Up 3 minutes              
+self-hosted-infra-gcp-grafana-1        grafana/grafana:12.4.17                                                   "/run.sh"                grafana        34 minutes ago   Up 34 minutes             127.0.0.1:3000->3000/tcp
+self-hosted-infra-gcp-links-1          shortener-links:local                                                     "/service"               links          3 minutes ago    Up 3 minutes              
+self-hosted-infra-gcp-prometheus-1     prom/prometheus:v3.17.0                                                   "/bin/prometheus --c…"   prometheus     34 minutes ago   Up 34 minutes             127.0.0.1:9090->9090/tcp
