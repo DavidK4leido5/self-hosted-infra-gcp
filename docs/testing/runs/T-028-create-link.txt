@@ -1,0 +1,4 @@
+{"error":"authentication required"}
+
+HTTP 401
+CODE=

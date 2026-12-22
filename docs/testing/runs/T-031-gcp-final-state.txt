@@ -1,0 +1,14 @@
+﻿NAME                       IMAGE                        COMMAND                  SERVICE        CREATED          STATUS                    PORTS
+shortener-alert-sink-1     shortener-alert-sink:local   "/service"               alert-sink     12 minutes ago   Up 12 minutes             
+shortener-alertmanager-1   prom/alertmanager:v0.35.1    "/bin/alertmanager -…"   alertmanager   12 minutes ago   Up 12 minutes             127.0.0.1:9093->9093/tcp
+shortener-auth-1           shortener-auth:local         "/service"               auth           12 minutes ago   Up 12 minutes             
+shortener-db-1             postgres:17                  "docker-entrypoint.s…"   db             12 minutes ago   Up 12 minutes (healthy)   127.0.0.1:5432->5432/tcp
+shortener-envoy-1          envoyproxy/envoy:v1.39.6     "/docker-entrypoint.…"   envoy          12 minutes ago   Up 12 minutes             0.0.0.0:8080->8080/tcp, 127.0.0.1:9901->9901/tcp, 10000/tcp
+shortener-gateway-1        shortener-gateway:local      "/service"               gateway        12 minutes ago   Up 12 minutes             
+shortener-grafana-1        grafana/grafana:12.4.17      "/run.sh"                grafana        12 minutes ago   Up 12 minutes             127.0.0.1:3000->3000/tcp
+shortener-links-1          shortener-links:local        "/service"               links          12 minutes ago   Up 12 minutes             
+shortener-prometheus-1     prom/prometheus:v3.17.0      "/bin/prometheus --c…"   prometheus     12 minutes ago   Up 12 minutes             127.0.0.1:9090->9090/tcp
+--- Envoy membership ---
+cluster.auth.membership_healthy: 1
+cluster.gateway.membership_healthy: 1
+cluster.links.membership_healthy: 1

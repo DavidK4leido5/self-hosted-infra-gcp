@@ -1,0 +1,9 @@
+HTTPS verify=0 HTTP=200 time=0.280056s
+HTTP/1.1 200 OK
+content-type: application/json
+date: Tue, 22 Dec 2026 08:03:47 GMT
+content-length: 16
+x-envoy-upstream-service-time: 1
+server: envoy
+
+{"status":"ok"}

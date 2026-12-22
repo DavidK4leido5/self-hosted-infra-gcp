@@ -347,3 +347,55 @@ this file. A retest gets a new ID and references the original test.
 - Pass condition: all packages pass after the failover, reconciliation, lifecycle, and metrics changes.
 - Result: PASS
 - Evidence: [runs/T-027-go-test.txt](runs/T-027-go-test.txt)
+
+
+## T-028: GCP HTTPS smoke test, first attempt
+
+- Date: 2026-12-22
+- Stage: cloud smoke
+- Commit: d2e77b1 (deployed application code at 070af8e)
+- Environment: GCP asia-southeast1-b, edge VM Envoy with Let's Encrypt RSA cert, app VM Docker Compose, Neon PostgreSQL
+- Domain: https://34.142.155.78.sslip.io
+- Commands: HTTPS health; HTTP health; login; create link; follow redirect.
+- Pass condition: valid TLS, HTTP-to-HTTPS redirect, login 200, create 201, redirect 302.
+- Result: FAIL
+- Observed: HTTPS health returned 200 with ssl_verify_result=0; HTTP returned 301 to HTTPS. Login returned 401 and link create returned 401 because the generated request body contained literal '+email+' and '+pw+' text from a scripting mistake. No application or deployment defect was found.
+- Fix: generate the login JSON into a temporary file and send it with curl --data-binary @file.
+- Retest: T-029.
+- Evidence: [runs/T-028-healthz.txt](runs/T-028-healthz.txt), [runs/T-028-http-redirect.txt](runs/T-028-http-redirect.txt), [runs/T-028-login.txt](runs/T-028-login.txt), [runs/T-028-create-link.txt](runs/T-028-create-link.txt), [runs/T-028-redirect.txt](runs/T-028-redirect.txt)
+
+## T-029: GCP HTTPS smoke test retest
+
+- Date: 2026-12-22
+- Stage: cloud smoke
+- Commit: d2e77b1 (deployed application code at 070af8e)
+- Environment: same as T-028
+- Commands: same as T-028 with a correctly generated login payload.
+- Pass condition: valid TLS, HTTP-to-HTTPS redirect, login 200, create 201, redirect 302.
+- Result: PASS
+- Observed: ssl_verify_result=0 and health 200 over HTTPS; HTTP 301 to https://34.142.155.78.sslip.io/healthz; admin login 200; create returned code xbwdsu3n with HTTP 201; HTTPS redirect returned 302 to https://example.com/. The admin password was generated for this deployment and is not stored in the repository.
+- Evidence: [runs/T-029-healthz.txt](runs/T-029-healthz.txt), [runs/T-029-http-redirect.txt](runs/T-029-http-redirect.txt), [runs/T-029-login.txt](runs/T-029-login.txt), [runs/T-029-create-link.txt](runs/T-029-create-link.txt), [runs/T-029-redirect.txt](runs/T-029-redirect.txt)
+
+## T-030: GCP HTTPS baseline load
+
+- Date: 2026-12-22
+- Stage: cloud load
+- Commit: d2e77b1 (deployed application code at 070af8e)
+- Environment: local k6 against the GCP HTTPS edge, single edge/app VM, autoscaler running with target 20 RPS and min 1 replica
+- Command: `k6 run -e CODE=xbwdsu3n -e BASE_URL=https://34.142.155.78.sslip.io -e MODE=constant -e RATE=10 -e DURATION=20s loadtest/redirect.js`
+- Pass condition: 0% failed requests, p95 below 500ms, both checks succeed.
+- Result: PASS
+- Observed: 201 requests, 10.02 requests/second, 0% failures, 100% checks, p95 81.69ms. Latency includes TLS termination at the edge, edge-to-app Envoy hop, and neondb round trips.
+- Evidence: [runs/T-030-k6-gcp-baseline.txt](runs/T-030-k6-gcp-baseline.txt)
+
+## T-031: GCP autoscaling ramp
+
+- Date: 2026-12-22
+- Stage: cloud load
+- Commit: d2e77b1 (deployed application code at 070af8e)
+- Environment: GCP edge and app VMs, app VM autoscaler systemd service, k6 from local
+- Commands: `k6 run -e CODE=xbwdsu3n -e BASE_URL=https://34.142.155.78.sslip.io -e MODE=ramp -e RAMP_TO=120 -e RAMP_UP=30s -e HOLD=45s -e RAMP_DOWN=20s loadtest/redirect.js` with the systemd autoscaler using target 20 RPS per replica, min 1, max 4.
+- Pass condition: 0% failed requests, p95 below 500ms, 100% checks, autoscaler scales replicas up and back down, final state one replica per service.
+- Result: PASS
+- Observed: 8524 requests, 0% failures, 100% checks, p95 75.58ms. Autoscaler log (UTC): gateway 1 -> 2 at 08:07:10, links 1 -> 3 at 08:07:18, gateway 2 -> 4 at 08:07:31, links 3 -> 4 at 08:07:38, then gateway/links 4 -> 3 at 08:08:53, 3 -> 2 at 08:09:25, and 2 -> 1 at 08:09:56. Final compose and Envoy membership show one gateway and one links replica.
+- Evidence: [runs/T-031-k6-gcp-autoscale.txt](runs/T-031-k6-gcp-autoscale.txt), [runs/T-031-gcp-autoscaler.log](runs/T-031-gcp-autoscaler.log), [runs/T-031-gcp-final-state.txt](runs/T-031-gcp-final-state.txt)
