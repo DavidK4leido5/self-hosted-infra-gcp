@@ -1,0 +1,6 @@
+NAME                              IMAGE                      COMMAND                  SERVICE   CREATED          STATUS                    PORTS
+self-hosted-infra-gcp-auth-1      shortener-auth:local       "/service"               auth      53 seconds ago   Up 45 seconds             
+self-hosted-infra-gcp-db-1        postgres:17                "docker-entrypoint.s…"   db        56 seconds ago   Up 51 seconds (healthy)   127.0.0.1:5432->5432/tcp
+self-hosted-infra-gcp-envoy-1     envoyproxy/envoy:v1.39.6   "/docker-entrypoint.…"   envoy     53 seconds ago   Up 43 seconds             127.0.0.1:8080->8080/tcp, 127.0.0.1:9901->9901/tcp
+self-hosted-infra-gcp-gateway-1   shortener-gateway:local    "/service"               gateway   53 seconds ago   Up 43 seconds             
+self-hosted-infra-gcp-links-1     shortener-links:local      "/service"               links     53 seconds ago   Up 44 seconds             

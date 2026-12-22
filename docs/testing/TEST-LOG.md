@@ -102,3 +102,26 @@ this file. A retest gets a new ID and references the original test.
 - Pass condition: all gateway tests pass, and the existing auth and links tests pass.
 - Result: PASS
 - Evidence: [runs/T-008-go-test.txt](runs/T-008-go-test.txt)
+
+
+## T-009: containerized stack behind Envoy
+
+- Date: 2026-12-22
+- Stage: integration
+- Commit: 23bd0e6
+- Environment: local, Docker Desktop Linux containers, Git Bash on Windows
+- Commands: `docker compose up -d --build`; health, login, create, and redirect through `http://127.0.0.1:8080`; Envoy admin `/ready`.
+- Pass condition: all services start; `GET /healthz` returns 200; login returns 200; authenticated create returns 201; `GET /{code}` returns 302; Envoy `/ready` returns `LIVE`.
+- Result: PASS
+- Evidence: [runs/T-009-compose-ps.txt](runs/T-009-compose-ps.txt), [runs/T-009-envoy-ready.txt](runs/T-009-envoy-ready.txt), [runs/T-009-healthz.txt](runs/T-009-healthz.txt), [runs/T-009-login.txt](runs/T-009-login.txt), [runs/T-009-create-link.txt](runs/T-009-create-link.txt), [runs/T-009-redirect.txt](runs/T-009-redirect.txt)
+
+## T-010: Envoy discovers scaled replicas
+
+- Date: 2026-12-22
+- Stage: integration
+- Commit: 23bd0e6
+- Environment: local, Docker Compose, Envoy 1.39
+- Commands: `docker compose up -d --scale gateway=2 --scale links=2`; Envoy `/stats`; scale back to one each.
+- Pass condition: two gateway containers and two links containers are running; Envoy reports `membership_healthy: 2` and `membership_total: 2` for both clusters; public `/healthz` still returns 200.
+- Result: PASS
+- Evidence: [runs/T-010-compose-ps.txt](runs/T-010-compose-ps.txt), [runs/T-010-envoy-stats.txt](runs/T-010-envoy-stats.txt), [runs/T-010-healthz.txt](runs/T-010-healthz.txt)
