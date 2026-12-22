@@ -10,17 +10,37 @@ Aiven PostgreSQL, without Kubernetes.
 - `auth`: users, login, and sessions.
 - `links`: link creation, listing, and redirects.
 
-Only `links` exists so far. The other services are added as the build progresses.
+Only `links` exists so far. It stores links in PostgreSQL. The links API is not
+authenticated yet and is for local development only.
 
 ## Run locally
 
-The links service currently has one endpoint: `GET /healthz`.
+Requirements: Go 1.22 or newer, Docker, and Git Bash.
 
-    go run ./cmd/links
+1. Create your local environment file:
 
-It listens on `127.0.0.1:8082` by default. Set `HOST` and `PORT` to change the
-address, for example:
+        cp .env.example .env
 
-    HOST=0.0.0.0 PORT=9000 go run ./cmd/links
+2. Start PostgreSQL:
 
-Done
+        docker compose up -d db
+
+3. Apply the database migration (only needed once per database):
+
+        docker compose exec -T db psql -v ON_ERROR_STOP=1 -U shortener -d shortener < migrations/0001_create_links.sql
+
+4. Load the environment and start the service:
+
+        set -a
+        source .env
+        set +a
+        go run ./cmd/links
+
+The service listens on `http://127.0.0.1:8082`.
+
+- `GET /healthz` returns `{"status":"ok"}`.
+- `POST /api/links` with JSON `{"url":"https://example.com/"}` creates a link.
+- `GET /{code}` redirects to the stored URL.
+
+Stop the server with Ctrl+C. Stop PostgreSQL with `docker compose down`.
+`docker compose down -v` also deletes the local database volume.

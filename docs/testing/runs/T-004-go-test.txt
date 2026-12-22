@@ -1,0 +1,13 @@
+?   	shortener/cmd/links	[no test files]
+=== RUN   TestHealthz
+--- PASS: TestHealthz (0.00s)
+=== RUN   TestCreateLink
+--- PASS: TestCreateLink (0.00s)
+=== RUN   TestCreateLinkRejectsInvalidURL
+--- PASS: TestCreateLinkRejectsInvalidURL (0.00s)
+=== RUN   TestRedirect
+--- PASS: TestRedirect (0.00s)
+=== RUN   TestRedirectNotFound
+--- PASS: TestRedirectNotFound (0.00s)
+PASS
+ok  	shortener/internal/links	0.801s
