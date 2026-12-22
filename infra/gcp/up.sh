@@ -90,18 +90,24 @@ REMOTE
 
 printf 'Building app images on the app VM (first build takes several minutes)'
 BUILD_OK=0
+BUILD_RC=""
 for _ in $(seq 1 300); do
   RC="$(ssh "${SSH_OPTS[@]}" "dev@${APP_IP}" 'cat /tmp/shortener-up.exit 2>/dev/null || true' 2>/dev/null || true)"
   if [ -n "$RC" ]; then
-    if [ "$RC" = "0" ]; then BUILD_OK=1; break; fi
-    ssh "${SSH_OPTS[@]}" "dev@${APP_IP}" 'tail -n 25 /tmp/shortener-up.log' || true
-    die "compose build failed with exit $RC"
+    BUILD_OK=1
+    BUILD_RC="$RC"
+    break
   fi
   printf '.'
   sleep 5
 done
 (( BUILD_OK == 1 )) || die "compose build did not finish in 25 minutes"
-printf ' done\n'
+if [ "$BUILD_RC" = "0" ]; then
+  printf ' done\n'
+else
+  printf ' compose exited %s; checking the running stack\n' "$BUILD_RC"
+  ssh "${SSH_OPTS[@]}" "dev@${APP_IP}" 'tail -n 10 /tmp/shortener-up.log' || true
+fi
 
 step "Build and start autoscaler service"
 ssh "${SSH_OPTS[@]}" "dev@${APP_IP}" 'cd /opt/shortener && sudo mkdir -p bin && sudo docker run --rm -v /opt/shortener:/src -w /src -v /opt/shortener/bin:/out golang:1.27.5 sh -c "CGO_ENABLED=0 go build -o /out/autoscaler ./cmd/autoscaler" && sudo chmod 755 bin/autoscaler && sudo cp infra/gcp/shortener-autoscaler.service /etc/systemd/system/shortener-autoscaler.service && sudo systemctl daemon-reload && sudo systemctl enable shortener-autoscaler >/dev/null && sudo systemctl restart shortener-autoscaler'
@@ -117,6 +123,21 @@ for _ in $(seq 1 60); do
 done
 (( APP_OK == 1 )) || die "app health did not become ready over the SSH tunnel"
 printf 'app health ok\n'
+
+step "Wait for Envoy backend membership"
+MEM_OK=0
+for _ in $(seq 1 30); do
+  MEMBERS="$(ssh "${SSH_OPTS[@]}" "dev@${APP_IP}" 'curl -fsS --max-time 3 http://127.0.0.1:9901/stats | grep membership_healthy' 2>/dev/null || true)"
+  if printf '%s\n' "$MEMBERS" | grep -Eq 'cluster\.auth\.membership_healthy: [1-9]' &&
+     printf '%s\n' "$MEMBERS" | grep -Eq 'cluster\.gateway\.membership_healthy: [1-9]' &&
+     printf '%s\n' "$MEMBERS" | grep -Eq 'cluster\.links\.membership_healthy: [1-9]'; then
+    MEM_OK=1
+    break
+  fi
+  sleep 2
+done
+(( MEM_OK == 1 )) || die "Envoy backends did not become healthy"
+printf 'backend membership ok\n'
 
 step "Wait for DNS for ${DOMAIN}"
 dns_matches() {
