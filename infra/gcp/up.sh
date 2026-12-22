@@ -78,7 +78,28 @@ scp "${SSH_OPTS[@]}" "$TMP/shortener-gcp.env" "dev@${APP_IP}:/tmp/shortener-gcp.
 ssh "${SSH_OPTS[@]}" "dev@${APP_IP}" 'sudo mkdir -p /opt/shortener && sudo tar -xzf /tmp/shortener-src.tar.gz -C /opt/shortener && sudo mv /tmp/shortener-gcp.env /opt/shortener/.env && sudo chown -R dev:dev /opt/shortener'
 
 step "Build and start app stack on app VM"
-ssh "${SSH_OPTS[@]}" "dev@${APP_IP}" 'cd /opt/shortener && sudo docker compose up -d --build > /tmp/shortener-up.log 2>&1; rc=$?; tail -n 18 /tmp/shortener-up.log; exit $rc'
+ssh "${SSH_OPTS[@]}" "dev@${APP_IP}" 'bash -s' <<'REMOTE'
+set -euo pipefail
+cd /opt/shortener
+sudo rm -f /tmp/shortener-up.exit
+nohup sudo bash -c 'docker compose up -d --build > /tmp/shortener-up.log 2>&1; echo $? > /tmp/shortener-up.exit' >/dev/null 2>&1 < /dev/null &
+echo "build started in background"
+REMOTE
+
+printf 'Building app images on the app VM (first build takes several minutes)'
+BUILD_OK=0
+for _ in $(seq 1 300); do
+  RC="$(ssh "${SSH_OPTS[@]}" "dev@${APP_IP}" 'cat /tmp/shortener-up.exit 2>/dev/null || true' 2>/dev/null || true)"
+  if [ -n "$RC" ]; then
+    if [ "$RC" = "0" ]; then BUILD_OK=1; break; fi
+    ssh "${SSH_OPTS[@]}" "dev@${APP_IP}" 'tail -n 25 /tmp/shortener-up.log' || true
+    die "compose build failed with exit $RC"
+  fi
+  printf '.'
+  sleep 5
+done
+(( BUILD_OK == 1 )) || die "compose build did not finish in 25 minutes"
+printf ' done\n'
 
 step "Build and start autoscaler service"
 ssh "${SSH_OPTS[@]}" "dev@${APP_IP}" 'cd /opt/shortener && sudo mkdir -p bin && sudo docker run --rm -v /opt/shortener:/src -w /src -v /opt/shortener/bin:/out golang:1.27.5 sh -c "CGO_ENABLED=0 go build -o /out/autoscaler ./cmd/autoscaler" && sudo chmod 755 bin/autoscaler && sudo cp infra/gcp/shortener-autoscaler.service /etc/systemd/system/shortener-autoscaler.service && sudo systemctl daemon-reload && sudo systemctl enable shortener-autoscaler >/dev/null && sudo systemctl restart shortener-autoscaler'
