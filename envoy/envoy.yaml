@@ -1,0 +1,148 @@
+static_resources:
+  listeners:
+    - name: public
+      address:
+        socket_address:
+          address: 0.0.0.0
+          port_value: 8080
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: public
+                codec_type: AUTO
+                route_config:
+                  name: public
+                  virtual_hosts:
+                    - name: public
+                      domains: ["*"]
+                      routes:
+                        - match:
+                            prefix: "/"
+                          route:
+                            cluster: gateway
+                            timeout: 15s
+                http_filters:
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+    - name: internal
+      address:
+        socket_address:
+          address: 0.0.0.0
+          port_value: 10000
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: internal
+                codec_type: AUTO
+                route_config:
+                  name: internal
+                  virtual_hosts:
+                    - name: internal
+                      domains: ["*"]
+                      routes:
+                        - match:
+                            prefix: "/api/auth/"
+                          route:
+                            cluster: auth
+                            timeout: 15s
+                        - match:
+                            path: "/internal/sessions/validate"
+                          route:
+                            cluster: auth
+                            timeout: 5s
+                        - match:
+                            prefix: "/api/links"
+                          route:
+                            cluster: links
+                            timeout: 15s
+                        - match:
+                            prefix: "/"
+                          route:
+                            cluster: links
+                            timeout: 5s
+                http_filters:
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+  clusters:
+    - name: gateway
+      type: STRICT_DNS
+      lb_policy: ROUND_ROBIN
+      connect_timeout: 1s
+      dns_refresh_rate: 5s
+      dns_lookup_family: V4_ONLY
+      load_assignment:
+        cluster_name: gateway
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address:
+                      address: gateway
+                      port_value: 8080
+      health_checks:
+        timeout: 1s
+        interval: 3s
+        unhealthy_threshold: 2
+        healthy_threshold: 2
+        http_health_check:
+          path: "/healthz"
+
+    - name: auth
+      type: STRICT_DNS
+      lb_policy: ROUND_ROBIN
+      connect_timeout: 1s
+      dns_refresh_rate: 5s
+      dns_lookup_family: V4_ONLY
+      load_assignment:
+        cluster_name: auth
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address:
+                      address: auth
+                      port_value: 8081
+      health_checks:
+        timeout: 1s
+        interval: 3s
+        unhealthy_threshold: 2
+        healthy_threshold: 2
+        http_health_check:
+          path: "/healthz"
+
+    - name: links
+      type: STRICT_DNS
+      lb_policy: ROUND_ROBIN
+      connect_timeout: 1s
+      dns_refresh_rate: 5s
+      dns_lookup_family: V4_ONLY
+      load_assignment:
+        cluster_name: links
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address:
+                      address: links
+                      port_value: 8082
+      health_checks:
+        timeout: 1s
+        interval: 3s
+        unhealthy_threshold: 2
+        healthy_threshold: 2
+        http_health_check:
+          path: "/healthz"
+
+admin:
+  address:
+    socket_address:
+      address: 0.0.0.0
+      port_value: 9901

@@ -9,52 +9,53 @@ Aiven PostgreSQL, without Kubernetes.
 - `gateway`: public entry point, routing, and authentication enforcement.
 - `auth`: users, login, and sessions.
 - `links`: creates and redirects short links.
+- `envoy`: local edge load balancer. It sends public traffic to gateway and
+  internal traffic from gateway to auth and links.
 
-All three services exist now. Locally they run as separate Go processes and
-talk over HTTP. Aiven is not wired in yet.
+## Run the local stack
 
-## Local development
-
-Requirements: Go 1.22 or newer, Docker, and Git Bash.
+Requirements: Docker Desktop, Git Bash, and Go 1.22 or newer for the admin
+command and tests.
 
     cp .env.example .env
-    docker compose up -d db
+    docker compose up -d --build
 
 Apply each migration once per database:
 
     docker compose exec -T db psql -v ON_ERROR_STOP=1 -U shortener -d shortener < migrations/0001_create_links.sql
     docker compose exec -T db psql -v ON_ERROR_STOP=1 -U shortener -d shortener < migrations/0002_create_auth.sql
 
-Load the local environment in each terminal:
+Create the local admin user once:
 
     set -a
     source .env
     set +a
-
-Create the local admin user once:
-
     ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=local-admin-password go run ./cmd/adduser
 
-Start each service in its own terminal:
+Open http://127.0.0.1:8080 or use curl through the Envoy edge.
 
-    go run ./cmd/auth      # http://127.0.0.1:8081
-    go run ./cmd/links     # http://127.0.0.1:8082
-    go run ./cmd/gateway   # http://127.0.0.1:8080
-
-The gateway defaults to `AUTH_URL=http://127.0.0.1:8081` and
-`LINKS_URL=http://127.0.0.1:8082`. Override those environment variables if the
-services run elsewhere.
-
-## Gateway routes
+Gateway routes:
 
 - `GET /healthz`
-- `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` -> auth
-- `POST /api/links` -> links, requires a valid `session` cookie
-- `GET /{code}` -> links, public redirect
+- `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`
+- `POST /api/links` (requires a valid session cookie)
+- `GET /{code}` (public redirect)
 
-The links and auth services still listen only on loopback. The gateway is the
-intended public entry point. The admin password above is for local development
-only.
+Envoy admin is at http://127.0.0.1:9901.
 
-Stop services with Ctrl+C. Stop PostgreSQL with `docker compose down`.
+Scale gateway and links replicas with Compose:
+
+    docker compose up -d --scale gateway=2 --scale links=2
+
+Stop the stack without deleting data:
+
+    docker compose down
+
 `docker compose down -v` also deletes the local database volume.
+
+## Host development
+
+The services can still run directly with Go in separate terminals. Load `.env`
+first, then run `go run ./cmd/auth`, `go run ./cmd/links`, and
+`go run ./cmd/gateway`. The gateway then uses
+`AUTH_URL=http://127.0.0.1:8081` and `LINKS_URL=http://127.0.0.1:8082`.
