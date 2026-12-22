@@ -1,8 +1,19 @@
 # Shortener
 
 A URL shortener built as a step-by-step, self-hosted infrastructure showcase.
-The final system will run on GCP VMs with Terraform, Docker, Go, Envoy, and
-Aiven PostgreSQL, without Kubernetes.
+The current deployment runs on two GCP VMs with Terraform, Docker, Go, Envoy,
+and managed PostgreSQL (Neon in the current deployment), without Kubernetes.
+
+## Current GCP deployment
+
+Live at https://34.142.155.78.sslip.io. A single edge VM terminates TLS with a
+Let's Encrypt certificate and proxies to the app VM, which runs the same Compose
+stack as local plus a systemd-managed autoscaler. The domain is a temporary
+sslip.io name pointing at the static IP.
+
+See [infra/gcp/README.md](infra/gcp/README.md) for the Terraform, deployment,
+validation, and cleanup steps, and for the known limits of the single-edge
+deployment. The test history is in [docs/testing/TEST-LOG.md](docs/testing/TEST-LOG.md).
 
 ## Services
 

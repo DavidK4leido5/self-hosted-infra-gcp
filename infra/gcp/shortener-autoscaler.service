@@ -1,0 +1,14 @@
+[Unit]
+Description=Shortener replica autoscaler
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/shortener
+ExecStart=/opt/shortener/bin/autoscaler -interval 5s -cooldown 15s -target-rps 20 -min-replicas 1 -max-replicas 4
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
