@@ -11,3 +11,9 @@ coverage.out
 
 .DS_Store
 Thumbs.db
+
+# Terraform local state and provider cache
+infra/gcp/.terraform/
+infra/gcp/*.tfstate
+infra/gcp/*.tfstate.*
+infra/gcp/.terraform.lock.hcl
