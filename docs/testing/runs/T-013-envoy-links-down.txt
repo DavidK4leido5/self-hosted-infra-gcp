@@ -1,0 +1,2 @@
+cluster.links.membership_healthy: 0
+cluster.links.membership_total: 1

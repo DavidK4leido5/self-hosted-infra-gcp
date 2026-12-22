@@ -1,0 +1,26 @@
+﻿up:
+job=links instance=172.19.0.5:8082 value=1
+job=envoy instance=envoy:9901 value=1
+job=gateway instance=172.19.0.7:8080 value=1
+job=auth instance=172.19.0.4:8081 value=1
+
+query: sum by (service) (shortener_http_requests_total)
+service=gateway => 4
+service=auth => 2
+service=links => 3
+
+query: sum by (service) (shortener_http_request_duration_seconds_count)
+service=gateway => 4
+service=auth => 2
+service=links => 3
+
+query: sum by (service) (shortener_http_in_flight_requests)
+service=links => 0
+service=gateway => 0
+service=auth => 0
+
+gateway routes/statuses:
+route="/api/auth/" status=200 value=1
+route="GET /{code}" status=404 value=1
+route="GET /{code}" status=302 value=1
+route="POST /api/links" status=201 value=1

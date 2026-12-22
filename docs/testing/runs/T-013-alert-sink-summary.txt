@@ -1,0 +1,9 @@
+Webhook notifications received: 8
+- status=firing alerts=HighRequestLatency[firing]
+- status=resolved alerts=HighRequestLatency[resolved]
+- status=firing alerts=TargetDown[firing]
+- status=firing alerts=GatewayHighErrorRate[firing]
+- status=firing alerts=HighRequestLatency[firing]
+- status=resolved alerts=TargetDown[resolved]
+- status=resolved alerts=GatewayHighErrorRate[resolved]
+- status=resolved alerts=HighRequestLatency[resolved]

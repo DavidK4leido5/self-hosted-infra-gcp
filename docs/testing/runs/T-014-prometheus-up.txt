@@ -1,0 +1,5 @@
+﻿up after Envoy fix:
+job=auth instance=172.19.0.4:8081 value=1
+job=envoy instance=envoy:9901 value=1
+job=gateway instance=172.19.0.7:8080 value=1
+job=links instance=172.19.0.5:8082 value=1

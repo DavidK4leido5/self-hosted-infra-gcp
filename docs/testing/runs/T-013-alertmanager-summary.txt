@@ -1,0 +1,6 @@
+Active alerts at firing snapshot:
+- HighRequestLatency | state=active | severity=warning | startsAt=2026-12-22T06:42:59.332Z | gateway p95 latency is above 500ms
+- GatewayHighErrorRate | state=active | severity=critical | startsAt=2026-12-22T06:42:44.332Z | Gateway 5xx ratio is above 5%
+- TargetDown | state=active | severity=critical | startsAt=2026-12-22T06:42:39.332Z | links target 172.19.0.5:8082 is down
+
+Active alerts after recovery: none

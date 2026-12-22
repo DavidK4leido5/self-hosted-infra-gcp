@@ -125,3 +125,52 @@ this file. A retest gets a new ID and references the original test.
 - Pass condition: two gateway containers and two links containers are running; Envoy reports `membership_healthy: 2` and `membership_total: 2` for both clusters; public `/healthz` still returns 200.
 - Result: PASS
 - Evidence: [runs/T-010-compose-ps.txt](runs/T-010-compose-ps.txt), [runs/T-010-envoy-stats.txt](runs/T-010-envoy-stats.txt), [runs/T-010-healthz.txt](runs/T-010-healthz.txt)
+
+
+## T-011: observability integration, first attempt
+
+- Date: 2026-12-22
+- Stage: integration
+- Commit: 660c3b2
+- Environment: local, Docker Compose, Prometheus 3.17, Grafana 12.4, Envoy 1.39
+- Commands: generated login/create/redirect traffic through Envoy; queried Prometheus targets and service metrics; loaded the provisioned Grafana dashboard; requested `GET /metrics` through the public Envoy listener.
+- Pass condition: Prometheus discovers all four targets; service metrics are present after traffic; the Grafana dashboard is provisioned; `/metrics` is not reachable through the public Envoy listener (404).
+- Result: FAIL
+- Failure: `GET http://127.0.0.1:8080/metrics` returned HTTP 200 and exposed gateway metrics. The blocking `direct_response` route had been added to `envoy/envoy.yaml`, but the running Envoy had not been restarted after the config change, so it still used the old route table.
+- Evidence: [runs/T-011-public-metrics-leak.txt](runs/T-011-public-metrics-leak.txt)
+- Fix: restart Envoy after config edits; documented in README.
+- Retest: T-014.
+
+## T-012: metrics middleware unit tests
+
+- Date: 2026-12-22
+- Stage: unit
+- Commit: 660c3b2
+- Environment: local, Git Bash on Windows
+- Command: `go test -v ./...`
+- Pass condition: `TestMiddlewareRecordsRequests` and `TestMiddlewareSkipsHealthCheck` pass; the existing auth, gateway, and links tests still pass.
+- Result: PASS
+- Evidence: [runs/T-012-go-test.txt](runs/T-012-go-test.txt)
+
+## T-013: alert firing and resolution during a links outage
+
+- Date: 2026-12-22
+- Stage: integration
+- Commit: 660c3b2
+- Environment: local, Docker Compose, Prometheus 3.17, Alertmanager 0.35.1, local webhook sink
+- Commands: `docker compose stop links`; sent 30 requests to a known valid code through Envoy; waited for alerts; `docker compose start links`; sent 40 requests after recovery; waited for resolution.
+- Pass condition: failing requests return 5xx; Envoy reports zero healthy links endpoints; alerts fire and are delivered to the webhook; after recovery requests return 302; all active alerts clear and resolved notifications are delivered.
+- Result: PASS
+- Observed: 30 x HTTP 503, then 40 x HTTP 302; Envoy `cluster.links.membership_healthy: 0`; GatewayHighErrorRate, TargetDown, and HighRequestLatency fired. HighRequestLatency also fired because the failing requests included 1s upstream timeouts. After recovery all three Prometheus alert rules were inactive and Alertmanager had no active alerts.
+- Evidence: [runs/T-013-errors.txt](runs/T-013-errors.txt), [runs/T-013-recovery.txt](runs/T-013-recovery.txt), [runs/T-013-envoy-links-down.txt](runs/T-013-envoy-links-down.txt), [runs/T-013-alertmanager-summary.txt](runs/T-013-alertmanager-summary.txt), [runs/T-013-alertmanager-firing.json](runs/T-013-alertmanager-firing.json), [runs/T-013-alertmanager-resolved.json](runs/T-013-alertmanager-resolved.json), [runs/T-013-alert-sink-summary.txt](runs/T-013-alert-sink-summary.txt), [runs/T-013-alert-sink.log](runs/T-013-alert-sink.log), [runs/T-013-prometheus-rules-firing.json](runs/T-013-prometheus-rules-firing.json), [runs/T-013-prometheus-rules-resolved.json](runs/T-013-prometheus-rules-resolved.json)
+
+## T-014: observability integration retest after metrics exposure fix
+
+- Date: 2026-12-22
+- Stage: integration
+- Commit: 660c3b2
+- Environment: local, Docker Compose, Prometheus 3.17, Grafana 12.4, Envoy 1.39
+- Commands: restarted Envoy with the fixed config; generated login/create/redirect traffic; queried Prometheus targets, `up`, and service metrics; loaded the provisioned Grafana dashboard; requested `GET /metrics` through the public Envoy listener.
+- Pass condition: four targets are up (gateway, auth, links, envoy); service request metrics are present after traffic; Grafana has the provisioned "Shortener overview" dashboard with six panels; public `GET /metrics` returns 404 while internal scraping continues to work.
+- Result: PASS
+- Evidence: [runs/T-014-prometheus-targets.txt](runs/T-014-prometheus-targets.txt), [runs/T-014-prometheus-up.txt](runs/T-014-prometheus-up.txt), [runs/T-014-prometheus-metrics.txt](runs/T-014-prometheus-metrics.txt), [runs/T-014-prometheus-ready.txt](runs/T-014-prometheus-ready.txt), [runs/T-014-grafana.txt](runs/T-014-grafana.txt), [runs/T-014-traffic.txt](runs/T-014-traffic.txt), [runs/T-014-public-metrics-blocked.txt](runs/T-014-public-metrics-blocked.txt)

@@ -1,0 +1,11 @@
+﻿Grafana datasources:
+name=Prometheus type=prometheus url=http://prometheus:9090
+Grafana dashboards:
+title=Shortener overview uid=shortener-overview
+dashboard uid=shortener-overview title=Shortener overview panels=6
+panel 1: Request rate by service
+panel 2: Error ratio by service
+panel 3: p95 latency by service
+panel 4: In-flight requests by service
+panel 5: Up targets
+panel 6: Replicas by job

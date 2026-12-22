@@ -1,0 +1,5 @@
+﻿Active Prometheus targets after Envoy fix:
+job=auth health=up url=http://172.19.0.4:8081/metrics
+job=envoy health=up url=http://envoy:9901/stats/prometheus
+job=gateway health=up url=http://172.19.0.7:8080/metrics
+job=links health=up url=http://172.19.0.5:8082/metrics
