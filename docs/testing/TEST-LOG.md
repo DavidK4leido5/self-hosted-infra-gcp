@@ -61,9 +61,9 @@ this file. A retest gets a new ID and references the original test.
 
 ## T-005: auth login, session validation, and logout
 
-- Date: <DATE>
+- Date: 2026-12-22
 - Stage: integration
-- Commit: <COMMIT>
+- Commit: 6e1078a
 - Environment: local, Git Bash on Windows, Docker PostgreSQL 17
 - Commands: login, me, internal validate, logout, and me-after-logout against `http://127.0.0.1:8081`; the session cookie was kept in a cookie jar outside the repository.
 - Pass condition: wrong password returns 401; valid login returns 200 and sets a session cookie; `GET /api/auth/me` and `GET /internal/sessions/validate` return 200 for that session; logout returns 204; a later `GET /api/auth/me` returns 401.
@@ -72,9 +72,9 @@ this file. A retest gets a new ID and references the original test.
 
 ## T-006: auth password hashing unit test
 
-- Date: 6e1078a
+- Date: 2026-12-22
 - Stage: unit
-- Commit: 2026-12-22
+- Commit: 6e1078a
 - Environment: local, Git Bash on Windows
 - Command: `go test -v ./...`
 - Pass condition: `TestHashAndVerifyPassword` passes, and the existing links tests still pass.
