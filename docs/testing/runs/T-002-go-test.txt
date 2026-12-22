@@ -1,0 +1,5 @@
+?   	shortener/cmd/links	[no test files]
+=== RUN   TestHealthz
+--- PASS: TestHealthz (0.00s)
+PASS
+ok  	shortener/internal/links	0.560s
