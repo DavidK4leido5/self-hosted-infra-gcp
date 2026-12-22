@@ -80,3 +80,25 @@ this file. A retest gets a new ID and references the original test.
 - Pass condition: `TestHashAndVerifyPassword` passes, and the existing links tests still pass.
 - Result: PASS
 - Evidence: [runs/T-006-go-test.txt](runs/T-006-go-test.txt)
+
+## T-007: gateway routing and authentication enforcement
+
+- Date: 2026-12-22
+- Stage: integration
+- Commit: c25fa7b
+- Environment: local, Git Bash on Windows, three Go services, Docker PostgreSQL 17
+- Commands: unauthenticated create, login, current user, authenticated create, redirect, blocked internal route, logout, and create-after-logout through `http://127.0.0.1:8080`; the session cookie was kept in a cookie jar outside the repository.
+- Pass condition: unauthenticated create with a spoofed `X-User-ID` returns 401; login returns 200; `GET /api/auth/me` returns 200; authenticated create returns 201; `GET /{code}` returns 302; `GET /internal/sessions/validate` returns 404 through the gateway; logout returns 204; create after logout returns 401.
+- Result: PASS
+- Evidence: [runs/T-007-unauth-create.txt](runs/T-007-unauth-create.txt), [runs/T-007-login.txt](runs/T-007-login.txt), [runs/T-007-me.txt](runs/T-007-me.txt), [runs/T-007-create-link.txt](runs/T-007-create-link.txt), [runs/T-007-redirect.txt](runs/T-007-redirect.txt), [runs/T-007-internal-blocked.txt](runs/T-007-internal-blocked.txt), [runs/T-007-logout.txt](runs/T-007-logout.txt), [runs/T-007-create-after-logout.txt](runs/T-007-create-after-logout.txt)
+
+## T-008: gateway unit tests
+
+- Date: 2026-12-22
+- Stage: unit
+- Commit: c25fa7b
+- Environment: local, Git Bash on Windows
+- Command: `go test -v ./...`
+- Pass condition: all gateway tests pass, and the existing auth and links tests pass.
+- Result: PASS
+- Evidence: [runs/T-008-go-test.txt](runs/T-008-go-test.txt)
