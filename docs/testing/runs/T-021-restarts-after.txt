@@ -1,0 +1,2 @@
+/self-hosted-infra-gcp-gateway-2 restarts=0 started=2026-12-22T07:14:00.563913632Z
+/self-hosted-infra-gcp-links-2 restarts=0 started=2026-12-22T07:13:59.619527335Z

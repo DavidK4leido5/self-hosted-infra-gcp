@@ -1,0 +1,40 @@
+2026/12/22 15:17:22 INFO autoscaler started prometheus=http://127.0.0.1:9090 target_rps=20 min=2 max=2 interval=5s cooldown=15s
+2026/12/22 15:17:24 INFO initial replica count service=gateway replicas=2
+2026/12/22 15:17:24 INFO initial replica count service=links replicas=2
+2026/12/22 15:17:24 INFO autoscaler tick service=gateway current_replicas=2 observed_replicas=2 healthy=2 rps=0 per_replica_rps=0 target_rps=20 desired=2 action=none
+2026/12/22 15:17:24 INFO autoscaler tick service=links current_replicas=2 observed_replicas=2 healthy=2 rps=0 per_replica_rps=0 target_rps=20 desired=2 action=none
+2026/12/22 15:17:29 INFO autoscaler tick service=gateway current_replicas=2 observed_replicas=2 healthy=2 rps=0 per_replica_rps=0 target_rps=20 desired=2 action=none
+2026/12/22 15:17:29 INFO autoscaler tick service=links current_replicas=2 observed_replicas=2 healthy=2 rps=0.44 per_replica_rps=0.22 target_rps=20 desired=2 action=none
+2026/12/22 15:17:34 INFO autoscaler tick service=gateway current_replicas=2 observed_replicas=2 healthy=2 rps=2.64 per_replica_rps=1.32 target_rps=20 desired=2 action=none
+2026/12/22 15:17:34 INFO autoscaler tick service=links current_replicas=2 observed_replicas=2 healthy=2 rps=7.73 per_replica_rps=3.87 target_rps=20 desired=2 action=none
+2026/12/22 15:17:39 INFO autoscaler tick service=gateway current_replicas=2 observed_replicas=2 healthy=1 rps=6.12 per_replica_rps=6.12 target_rps=20 desired=2 action=none
+2026/12/22 15:17:39 INFO autoscaler tick service=links current_replicas=2 observed_replicas=2 healthy=2 rps=11.58 per_replica_rps=5.79 target_rps=20 desired=2 action=none
+2026/12/22 15:17:44 INFO autoscaler tick service=gateway current_replicas=2 observed_replicas=1 healthy=1 rps=11.56 per_replica_rps=11.56 target_rps=20 desired=2 action=reconcile
+2026/12/22 15:17:44 INFO autoscaler tick service=links current_replicas=2 observed_replicas=2 healthy=2 rps=17.1 per_replica_rps=8.55 target_rps=20 desired=2 action=none
+2026/12/22 15:17:46 INFO reconcile applied service=gateway replicas=2
+2026/12/22 15:17:51 INFO autoscaler tick service=gateway current_replicas=2 observed_replicas=1 healthy=1 rps=23.56 per_replica_rps=23.56 target_rps=20 desired=2 action=none
+2026/12/22 15:17:51 INFO autoscaler tick service=links current_replicas=2 observed_replicas=2 healthy=2 rps=23.43 per_replica_rps=11.72 target_rps=20 desired=2 action=none
+2026/12/22 15:17:56 INFO autoscaler tick service=gateway current_replicas=2 observed_replicas=1 healthy=1 rps=24.2 per_replica_rps=24.2 target_rps=20 desired=2 action=none
+2026/12/22 15:17:56 INFO autoscaler tick service=links current_replicas=2 observed_replicas=2 healthy=2 rps=28.16 per_replica_rps=14.08 target_rps=20 desired=2 action=none
+2026/12/22 15:18:01 INFO autoscaler tick service=gateway current_replicas=2 observed_replicas=2 healthy=2 rps=24.12 per_replica_rps=12.06 target_rps=20 desired=2 action=none
+2026/12/22 15:18:01 INFO autoscaler tick service=links current_replicas=2 observed_replicas=2 healthy=2 rps=25.91 per_replica_rps=12.95 target_rps=20 desired=2 action=none
+2026/12/22 15:18:06 INFO autoscaler tick service=gateway current_replicas=2 observed_replicas=2 healthy=2 rps=28.3 per_replica_rps=14.15 target_rps=20 desired=2 action=none
+2026/12/22 15:18:06 INFO autoscaler tick service=links current_replicas=2 observed_replicas=2 healthy=1 rps=27.07 per_replica_rps=27.07 target_rps=20 desired=2 action=none
+2026/12/22 15:18:11 INFO autoscaler tick service=gateway current_replicas=2 observed_replicas=2 healthy=2 rps=29.11 per_replica_rps=14.56 target_rps=20 desired=2 action=none
+2026/12/22 15:18:11 INFO autoscaler tick service=links current_replicas=2 observed_replicas=1 healthy=1 rps=29.04 per_replica_rps=29.04 target_rps=20 desired=2 action=reconcile
+2026/12/22 15:18:13 INFO reconcile applied service=links replicas=2
+2026/12/22 15:18:18 INFO autoscaler tick service=gateway current_replicas=2 observed_replicas=2 healthy=2 rps=29.29 per_replica_rps=14.64 target_rps=20 desired=2 action=none
+2026/12/22 15:18:18 INFO autoscaler tick service=links current_replicas=2 observed_replicas=1 healthy=1 rps=22.56 per_replica_rps=22.56 target_rps=20 desired=2 action=none
+2026/12/22 15:18:23 INFO autoscaler tick service=gateway current_replicas=2 observed_replicas=2 healthy=2 rps=27.04 per_replica_rps=13.52 target_rps=20 desired=2 action=none
+2026/12/22 15:18:23 INFO autoscaler tick service=links current_replicas=2 observed_replicas=2 healthy=2 rps=18.88 per_replica_rps=9.44 target_rps=20 desired=2 action=none
+2026/12/22 15:18:28 INFO autoscaler tick service=gateway current_replicas=2 observed_replicas=2 healthy=2 rps=20.28 per_replica_rps=10.14 target_rps=20 desired=2 action=none
+2026/12/22 15:18:28 INFO autoscaler tick service=links current_replicas=2 observed_replicas=2 healthy=2 rps=13.88 per_replica_rps=6.94 target_rps=20 desired=2 action=none
+2026/12/22 15:18:33 INFO autoscaler tick service=gateway current_replicas=2 observed_replicas=2 healthy=2 rps=13.16 per_replica_rps=6.58 target_rps=20 desired=2 action=none
+2026/12/22 15:18:33 INFO autoscaler tick service=links current_replicas=2 observed_replicas=2 healthy=2 rps=8.64 per_replica_rps=4.32 target_rps=20 desired=2 action=none
+2026/12/22 15:18:38 INFO autoscaler tick service=gateway current_replicas=2 observed_replicas=2 healthy=2 rps=5.88 per_replica_rps=2.94 target_rps=20 desired=2 action=none
+2026/12/22 15:18:38 INFO autoscaler tick service=links current_replicas=2 observed_replicas=2 healthy=2 rps=3.48 per_replica_rps=1.74 target_rps=20 desired=2 action=none
+2026/12/22 15:18:43 INFO autoscaler tick service=gateway current_replicas=2 observed_replicas=2 healthy=2 rps=0.36 per_replica_rps=0.18 target_rps=20 desired=2 action=none
+2026/12/22 15:18:43 INFO autoscaler tick service=links current_replicas=2 observed_replicas=2 healthy=2 rps=0 per_replica_rps=0 target_rps=20 desired=2 action=none
+2026/12/22 15:18:48 INFO autoscaler tick service=gateway current_replicas=2 observed_replicas=2 healthy=2 rps=0 per_replica_rps=0 target_rps=20 desired=2 action=none
+2026/12/22 15:18:48 INFO autoscaler tick service=links current_replicas=2 observed_replicas=2 healthy=2 rps=0 per_replica_rps=0 target_rps=20 desired=2 action=none
+2026/12/22 15:18:52 INFO autoscaler stopped

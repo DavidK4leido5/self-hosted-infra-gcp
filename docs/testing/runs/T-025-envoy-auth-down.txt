@@ -1,0 +1,2 @@
+cluster.auth.membership_healthy: 1
+cluster.auth.membership_total: 1

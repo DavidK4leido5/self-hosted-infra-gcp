@@ -1,0 +1,1 @@
+baseline redirect HTTP 302 time=0.023912s

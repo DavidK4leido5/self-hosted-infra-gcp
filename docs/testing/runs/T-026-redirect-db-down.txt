@@ -1,0 +1,7 @@
+HTTP/1.1 504 Gateway Timeout
+content-length: 24
+content-type: text/plain
+date: Tue, 22 Dec 2026 07:29:05 GMT
+server: envoy
+
+upstream request timeout

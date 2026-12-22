@@ -1,0 +1,3 @@
+links count before auth outage: 4
+links count after failed creates: 4
+links count after recovery create: 5

@@ -1,0 +1,209 @@
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+
+     execution: local
+        script: loadtest/redirect.js
+        output: -
+
+     scenarios: (100.00%) 1 scenario, 200 max VUs, 1m20s max duration (incl. graceful stop):
+              * redirects: 30.00 iterations/s for 50s (maxVUs: 30-200, gracefulStop: 30s)
+
+
+running (0m00.9s), 001/030 VUs, 27 complete and 0 interrupted iterations
+redirects   [   2% ] 001/030 VUs  00.9s/50s  30.00 iters/s
+
+running (0m01.9s), 001/030 VUs, 57 complete and 0 interrupted iterations
+redirects   [   4% ] 001/030 VUs  01.9s/50s  30.00 iters/s
+
+running (0m02.9s), 002/030 VUs, 86 complete and 0 interrupted iterations
+redirects   [   6% ] 002/030 VUs  02.9s/50s  30.00 iters/s
+
+running (0m03.9s), 001/030 VUs, 117 complete and 0 interrupted iterations
+redirects   [   8% ] 001/030 VUs  03.9s/50s  30.00 iters/s
+
+running (0m04.9s), 001/030 VUs, 147 complete and 0 interrupted iterations
+redirects   [  10% ] 001/030 VUs  04.9s/50s  30.00 iters/s
+
+running (0m05.9s), 001/030 VUs, 177 complete and 0 interrupted iterations
+redirects   [  12% ] 001/030 VUs  05.9s/50s  30.00 iters/s
+
+running (0m06.9s), 001/030 VUs, 207 complete and 0 interrupted iterations
+redirects   [  14% ] 001/030 VUs  06.9s/50s  30.00 iters/s
+
+running (0m07.9s), 018/030 VUs, 220 complete and 0 interrupted iterations
+redirects   [  16% ] 018/030 VUs  07.9s/50s  30.00 iters/s
+
+running (0m08.9s), 009/030 VUs, 259 complete and 0 interrupted iterations
+redirects   [  18% ] 009/030 VUs  08.9s/50s  30.00 iters/s
+
+running (0m09.9s), 010/030 VUs, 288 complete and 0 interrupted iterations
+redirects   [  20% ] 010/030 VUs  09.9s/50s  30.00 iters/s
+
+running (0m10.9s), 010/030 VUs, 318 complete and 0 interrupted iterations
+redirects   [  22% ] 010/030 VUs  10.9s/50s  30.00 iters/s
+
+running (0m11.9s), 003/030 VUs, 355 complete and 0 interrupted iterations
+redirects   [  24% ] 003/030 VUs  11.9s/50s  30.00 iters/s
+
+running (0m12.9s), 001/030 VUs, 387 complete and 0 interrupted iterations
+redirects   [  26% ] 001/030 VUs  12.9s/50s  30.00 iters/s
+
+running (0m13.9s), 001/030 VUs, 417 complete and 0 interrupted iterations
+redirects   [  28% ] 001/030 VUs  13.9s/50s  30.00 iters/s
+
+running (0m14.9s), 001/030 VUs, 447 complete and 0 interrupted iterations
+redirects   [  30% ] 001/030 VUs  14.9s/50s  30.00 iters/s
+
+running (0m15.9s), 001/030 VUs, 477 complete and 0 interrupted iterations
+redirects   [  32% ] 001/030 VUs  15.9s/50s  30.00 iters/s
+
+running (0m16.9s), 001/030 VUs, 507 complete and 0 interrupted iterations
+redirects   [  34% ] 001/030 VUs  16.9s/50s  30.00 iters/s
+
+running (0m17.9s), 000/030 VUs, 538 complete and 0 interrupted iterations
+redirects   [  36% ] 000/030 VUs  17.9s/50s  30.00 iters/s
+
+running (0m18.9s), 001/030 VUs, 567 complete and 0 interrupted iterations
+redirects   [  38% ] 001/030 VUs  18.9s/50s  30.00 iters/s
+
+running (0m19.9s), 000/030 VUs, 598 complete and 0 interrupted iterations
+redirects   [  40% ] 000/030 VUs  19.9s/50s  30.00 iters/s
+
+running (0m20.9s), 000/030 VUs, 628 complete and 0 interrupted iterations
+redirects   [  42% ] 000/030 VUs  20.9s/50s  30.00 iters/s
+
+running (0m21.9s), 000/030 VUs, 658 complete and 0 interrupted iterations
+redirects   [  44% ] 000/030 VUs  21.9s/50s  30.00 iters/s
+
+running (0m22.9s), 000/030 VUs, 688 complete and 0 interrupted iterations
+redirects   [  46% ] 000/030 VUs  22.9s/50s  30.00 iters/s
+
+running (0m23.9s), 001/030 VUs, 717 complete and 0 interrupted iterations
+redirects   [  48% ] 001/030 VUs  23.9s/50s  30.00 iters/s
+
+running (0m24.9s), 001/030 VUs, 747 complete and 0 interrupted iterations
+redirects   [  50% ] 001/030 VUs  24.9s/50s  30.00 iters/s
+
+running (0m25.9s), 001/030 VUs, 777 complete and 0 interrupted iterations
+redirects   [  52% ] 001/030 VUs  25.9s/50s  30.00 iters/s
+
+running (0m26.9s), 002/030 VUs, 806 complete and 0 interrupted iterations
+redirects   [  54% ] 002/030 VUs  26.9s/50s  30.00 iters/s
+
+running (0m27.9s), 001/030 VUs, 837 complete and 0 interrupted iterations
+redirects   [  56% ] 001/030 VUs  27.9s/50s  30.00 iters/s
+
+running (0m28.9s), 014/030 VUs, 854 complete and 0 interrupted iterations
+redirects   [  58% ] 014/030 VUs  28.9s/50s  30.00 iters/s
+
+running (0m29.9s), 009/030 VUs, 889 complete and 0 interrupted iterations
+redirects   [  60% ] 009/030 VUs  29.9s/50s  30.00 iters/s
+
+running (0m30.9s), 016/030 VUs, 912 complete and 0 interrupted iterations
+redirects   [  62% ] 016/030 VUs  30.9s/50s  30.00 iters/s
+
+running (0m31.9s), 011/030 VUs, 947 complete and 0 interrupted iterations
+redirects   [  64% ] 011/030 VUs  31.9s/50s  30.00 iters/s
+
+running (0m32.9s), 014/030 VUs, 974 complete and 0 interrupted iterations
+redirects   [  66% ] 014/030 VUs  32.9s/50s  30.00 iters/s
+
+running (0m33.9s), 017/030 VUs, 1001 complete and 0 interrupted iterations
+redirects   [  68% ] 017/030 VUs  33.9s/50s  30.00 iters/s
+
+running (0m34.9s), 017/030 VUs, 1031 complete and 0 interrupted iterations
+redirects   [  70% ] 017/030 VUs  34.9s/50s  30.00 iters/s
+
+running (0m35.9s), 018/030 VUs, 1060 complete and 0 interrupted iterations
+redirects   [  72% ] 018/030 VUs  35.9s/50s  30.00 iters/s
+
+running (0m36.9s), 014/030 VUs, 1094 complete and 0 interrupted iterations
+redirects   [  74% ] 014/030 VUs  36.9s/50s  30.00 iters/s
+
+running (0m37.9s), 013/030 VUs, 1125 complete and 0 interrupted iterations
+redirects   [  76% ] 013/030 VUs  37.9s/50s  30.00 iters/s
+
+running (0m38.9s), 015/030 VUs, 1153 complete and 0 interrupted iterations
+redirects   [  78% ] 015/030 VUs  38.9s/50s  30.00 iters/s
+
+running (0m39.9s), 015/030 VUs, 1183 complete and 0 interrupted iterations
+redirects   [  80% ] 015/030 VUs  39.9s/50s  30.00 iters/s
+
+running (0m40.9s), 016/030 VUs, 1212 complete and 0 interrupted iterations
+redirects   [  82% ] 016/030 VUs  40.9s/50s  30.00 iters/s
+
+running (0m41.9s), 014/030 VUs, 1244 complete and 0 interrupted iterations
+redirects   [  84% ] 014/030 VUs  41.9s/50s  30.00 iters/s
+
+running (0m42.9s), 016/030 VUs, 1272 complete and 0 interrupted iterations
+redirects   [  86% ] 016/030 VUs  42.9s/50s  30.00 iters/s
+
+running (0m43.9s), 014/030 VUs, 1304 complete and 0 interrupted iterations
+redirects   [  88% ] 014/030 VUs  43.9s/50s  30.00 iters/s
+
+running (0m44.9s), 016/030 VUs, 1332 complete and 0 interrupted iterations
+redirects   [  90% ] 016/030 VUs  44.9s/50s  30.00 iters/s
+
+running (0m45.9s), 012/030 VUs, 1366 complete and 0 interrupted iterations
+redirects   [  92% ] 012/030 VUs  45.9s/50s  30.00 iters/s
+
+running (0m46.9s), 013/030 VUs, 1395 complete and 0 interrupted iterations
+redirects   [  94% ] 013/030 VUs  46.9s/50s  30.00 iters/s
+
+running (0m47.9s), 002/030 VUs, 1436 complete and 0 interrupted iterations
+redirects   [  96% ] 002/030 VUs  47.9s/50s  30.00 iters/s
+
+running (0m48.9s), 001/030 VUs, 1467 complete and 0 interrupted iterations
+redirects   [  98% ] 001/030 VUs  48.9s/50s  30.00 iters/s
+
+running (0m49.9s), 001/030 VUs, 1497 complete and 0 interrupted iterations
+redirects   [ 100% ] 001/030 VUs  49.9s/50s  30.00 iters/s
+
+
+  █ THRESHOLDS 
+
+    http_req_duration
+    ✗ 'p(95)<500' p(95)=1.03s
+
+    http_req_failed
+    ✗ 'rate<0.01' rate=8.92%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 3002   60.021248/s
+    checks_succeeded...: 91.07% 2734 out of 3002
+    checks_failed......: 8.92%  268 out of 3002
+
+    ✗ redirect status is 302
+      ↳  91% — ✓ 1367 / ✗ 134
+    ✗ location is expected
+      ↳  91% — ✓ 1367 / ✗ 134
+
+    HTTP
+    http_req_duration..............: avg=221.04ms min=4.45ms med=12.91ms max=3.18s p(90)=1.01s   p(95)=1.03s p(99)=1.88s
+      { expected_response:true }...: avg=164.52ms min=4.45ms med=12.1ms  max=3.18s p(90)=721.7ms p(95)=1.03s p(99)=1.81s
+    http_req_failed................: 8.92%  134 out of 1501
+    http_reqs......................: 1501   30.010624/s
+
+    EXECUTION
+    iteration_duration.............: avg=221.69ms min=4.58ms med=13.67ms max=3.18s p(90)=1.01s   p(95)=1.03s p(99)=1.88s
+    iterations.....................: 1501   30.010624/s
+    vus............................: 1      min=0           max=18
+    vus_max........................: 30     min=30          max=30
+
+    NETWORK
+    data_received..................: 367 kB 7.3 kB/s
+    data_sent......................: 117 kB 2.3 kB/s
+
+
+
+
+running (0m50.0s), 000/030 VUs, 1501 complete and 0 interrupted iterations
+redirects ✓ [ 100% ] 000/030 VUs  50s  30.00 iters/s
+time="2026-12-22T15:18:16+08:00" level=error msg="thresholds on metrics 'http_req_duration, http_req_failed' have been crossed"

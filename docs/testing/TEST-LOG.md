@@ -254,3 +254,96 @@ this file. A retest gets a new ID and references the original test.
 - Result: PASS
 - Observed: 8524 requests, 100% checks, 0% failures, p95 32.84ms, 0 dropped iterations. Gateway and links scaled 1 -> 2 at 15:09:18, 2 -> 4 at 15:09:40, 4 -> 3 at 15:10:49, 3 -> 2 at 15:11:13, and 2 -> 1 at 15:11:37. Final Envoy membership was one healthy gateway and one healthy links replica.
 - Evidence: [runs/T-020-autoscaler.log](runs/T-020-autoscaler.log), [runs/T-020-k6-autoscale.txt](runs/T-020-k6-autoscale.txt), [runs/T-020-envoy-membership-timeline.txt](runs/T-020-envoy-membership-timeline.txt), [runs/T-020-compose-ps.txt](runs/T-020-compose-ps.txt), [runs/T-020-envoy-stats-final.txt](runs/T-020-envoy-stats-final.txt)
+
+
+## T-021: self-healing drill, first attempt
+
+- Date: 2026-12-22
+- Stage: resilience
+- Commit: 3460998
+- Environment: local, Docker Compose, two gateway and two links replicas, k6 constant 50 requests/second for 30s
+- Commands: `docker compose up -d --no-recreate --scale gateway=2 --scale links=2 gateway links`; `docker kill gateway-2` at about 6s; `docker kill links-2` about 11s later; k6 redirect loop.
+- Pass condition: 0% failed requests, thresholds pass, and both killed replicas are automatically replaced.
+- Result: FAIL
+- Observed: 1500 requests, 276 failed (18.39%), both checks succeeded 81.59%, p95 933.12ms. Docker reports the killed containers as Exited (137) with RestartCount 0; they were not restarted. Final Envoy membership was one gateway and one links replica.
+- Failure: Docker Compose does not automatically restart a container that was killed with `docker kill`; no controller was reconciling missing replicas, and Envoy had no retry policy for transient connection failures.
+- Fix: add GET-only Envoy retries with a previous-host predicate, then add replica reconciliation to the autoscaler.
+- Retest: T-022 through T-024.
+- Evidence: [runs/T-021-k6-selfheal.txt](runs/T-021-k6-selfheal.txt), [runs/T-021-membership-timeline.txt](runs/T-021-membership-timeline.txt), [runs/T-021-restarts-before.txt](runs/T-021-restarts-before.txt), [runs/T-021-restarts-after.txt](runs/T-021-restarts-after.txt), [runs/T-021-cluster-after.txt](runs/T-021-cluster-after.txt), [runs/T-021-compose-ps.txt](runs/T-021-compose-ps.txt)
+
+## T-022: self-healing drill, second attempt
+
+- Date: 2026-12-22
+- Stage: resilience
+- Commit: 3460998 plus uncommitted retry and reconciliation changes
+- Environment: local, Docker Compose, autoscaler with min=max=2, k6 constant 30 requests/second for 50s
+- Commands: scaled to two gateway and two links; started autoscaler; killed gateway-2 at about 6s and links-2 at about 24s.
+- Pass condition: 0% failed requests, p95 below 500ms, both replicas recreated by the autoscaler.
+- Result: FAIL
+- Observed: 1501 requests, 134 failed (8.92%), p95 1.03s. Gateway kill was handled by public Envoy retries, but the links kill produced 503s from the gateway while internal Envoy retries overflowed. The links replica was eventually recreated. 61 gateway and 72 links upstream connection failures were recorded.
+- Failure: retries did not exclude the failed host; the retry circuit/limit overflowed; the autoscaler only noticed links disappearance through lagging Prometheus data.
+- Fix: previous-host retry predicate, higher retry limit, 0.25s connect timeout, and Compose running-count reconciliation.
+- Retest: T-023 and T-024.
+- Evidence: [runs/T-022-k6-selfheal.txt](runs/T-022-k6-selfheal.txt), [runs/T-022-autoscaler.log](runs/T-022-autoscaler.log), [runs/T-022-membership-timeline.txt](runs/T-022-membership-timeline.txt), [runs/T-022-state-after-kill-gateway.txt](runs/T-022-state-after-kill-gateway.txt), [runs/T-022-state-after-kill-links.txt](runs/T-022-state-after-kill-links.txt), [runs/T-022-cluster-final.txt](runs/T-022-cluster-final.txt)
+
+## T-023: self-healing drill, third attempt
+
+- Date: 2026-12-22
+- Stage: resilience
+- Commit: 3460998 plus uncommitted previous-host retry predicate and reconciliation changes
+- Environment: local, Docker Compose, autoscaler with min=max=2, k6 constant 30 requests/second for 50s
+- Commands: same kill sequence as T-022.
+- Pass condition: 0% failed requests, p95 below 500ms, both replicas recreated quickly.
+- Result: FAIL
+- Observed: 1501 requests, 2 failed (0.13%), both checks succeeded 99.86%, p95 1.01s. Both replicas were recreated, but links-2 was still exited 18s after the kill; the autoscaler waited for Prometheus's observed replica count before reconciling. The latency threshold failed because retries waited for the old 1s connect timeout.
+- Failure: health-check and Prometheus discovery lag kept dead capacity in rotation too long; 0.25s connect timeout and a larger retry allowance were not in place yet.
+- Fix: lower connect timeout to 0.25s, raise Envoy retry limit, and reconcile from `docker compose ps` running counts on every tick.
+- Retest: T-024.
+- Evidence: [runs/T-023-k6-selfheal.txt](runs/T-023-k6-selfheal.txt), [runs/T-023-autoscaler.log](runs/T-023-autoscaler.log), [runs/T-023-membership-timeline.txt](runs/T-023-membership-timeline.txt), [runs/T-023-state-after-kill-gateway.txt](runs/T-023-state-after-kill-gateway.txt), [runs/T-023-state-after-kill-links.txt](runs/T-023-state-after-kill-links.txt)
+
+## T-024: self-healing drill retest
+
+- Date: 2026-12-22
+- Stage: resilience
+- Commit: b969c07
+- Environment: local, Docker Compose, autoscaler with min=max=2, k6 constant 30 requests/second for 50s
+- Commands: same kill sequence as T-022 through T-023.
+- Pass condition: 0% failed requests, p95 below 500ms, both checks pass, both replicas recreated during the run, final membership two healthy replicas per service.
+- Result: PASS
+- Observed: 1501 requests, 0 failed, 100% checks, p95 282.68ms, max 417.87ms. gateway-2 was killed at 15:26:16 and recreated by 15:26:22. links-2 was killed at 15:26:37 and recreated by 15:26:44. The autoscaler logged "reconcile applied" for each. Final Envoy membership was two healthy gateway and two healthy links replicas.
+- Evidence: [runs/T-024-k6-selfheal.txt](runs/T-024-k6-selfheal.txt), [runs/T-024-autoscaler.log](runs/T-024-autoscaler.log), [runs/T-024-membership-timeline.txt](runs/T-024-membership-timeline.txt), [runs/T-024-state-after-kill-gateway.txt](runs/T-024-state-after-kill-gateway.txt), [runs/T-024-state-after-kill-links.txt](runs/T-024-state-after-kill-links.txt), [runs/T-024-cluster-final.txt](runs/T-024-cluster-final.txt)
+
+## T-025: auth outage fails closed
+
+- Date: 2026-12-22
+- Stage: fail-safe
+- Commit: b969c07
+- Environment: local, Docker Compose, two gateway and two links replicas
+- Commands: login and save the cookie; `docker compose stop auth`; attempt link creation without a cookie and with the saved cookie; follow a public redirect; check the links row count before and after; `docker compose start auth`; retry creation with the same cookie.
+- Pass condition: unauthenticated create returns 401; create with a valid session while auth is down returns 503 and does not insert a row; public redirect still returns 302; after auth returns, the same cookie works and creates a link.
+- Result: PASS
+- Observed: no-cookie create returned 401; cookie create returned 503 "authentication unavailable"; redirect returned 302; links count stayed 4; after auth restart the same cookie created code ut3ivf43 with 201 and links count became 5. Envoy's auth membership count still showed healthy 1 two seconds after stop because the health check had not aged out yet; the request path already failed closed.
+- Evidence: [runs/T-025-login.txt](runs/T-025-login.txt), [runs/T-025-create-without-cookie.txt](runs/T-025-create-without-cookie.txt), [runs/T-025-create-with-cookie.txt](runs/T-025-create-with-cookie.txt), [runs/T-025-redirect.txt](runs/T-025-redirect.txt), [runs/T-025-link-count.txt](runs/T-025-link-count.txt), [runs/T-025-recovery.txt](runs/T-025-recovery.txt), [runs/T-025-envoy-auth-down.txt](runs/T-025-envoy-auth-down.txt)
+
+## T-026: database outage and recovery
+
+- Date: 2026-12-22
+- Stage: fail-safe
+- Commit: b969c07
+- Environment: local, Docker Compose
+- Commands: baseline redirect; `docker compose stop db`; redirect; login; gateway health; `docker compose start db`; wait for healthy; redirect and login again.
+- Pass condition: requests that need the database fail with a 5xx while it is down without crashing the services; liveness stays 200; redirects and login recover after Postgres returns without restarting app containers.
+- Result: PASS
+- Observed: redirect returned 504 after Envoy's GET retry budget (about 13s); login returned 500 "could not log in"; gateway health returned 200. After Postgres restarted and became healthy, redirect returned 302 and login returned 200. The slow 504 is a known gap: per-request database deadlines should make it fail faster.
+- Evidence: [runs/T-026-baseline.txt](runs/T-026-baseline.txt), [runs/T-026-redirect-db-down.txt](runs/T-026-redirect-db-down.txt), [runs/T-026-login-db-down.txt](runs/T-026-login-db-down.txt), [runs/T-026-healthz-db-down.txt](runs/T-026-healthz-db-down.txt), [runs/T-026-recovery.txt](runs/T-026-recovery.txt)
+
+## T-027: final local unit test run
+
+- Date: 2026-12-22
+- Stage: unit
+- Commit: b969c07
+- Environment: local, Git Bash on Windows
+- Command: `go test -v ./...`
+- Pass condition: all packages pass after the failover, reconciliation, lifecycle, and metrics changes.
+- Result: PASS
+- Evidence: [runs/T-027-go-test.txt](runs/T-027-go-test.txt)

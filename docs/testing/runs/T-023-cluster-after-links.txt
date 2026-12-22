@@ -1,0 +1,4 @@
+cluster.gateway.membership_healthy: 2
+cluster.gateway.membership_total: 2
+cluster.links.membership_healthy: 1
+cluster.links.membership_total: 1

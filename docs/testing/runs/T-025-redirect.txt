@@ -1,0 +1,10 @@
+HTTP/1.1 302 Found
+content-length: 43
+content-type: text/html; charset=utf-8
+date: Tue, 22 Dec 2026 07:28:32 GMT
+location: https://example.com/
+server: envoy
+x-envoy-upstream-service-time: 5
+
+<a href="https://example.com/">Found</a>.
+
