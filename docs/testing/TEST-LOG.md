@@ -48,3 +48,13 @@ this file. A retest gets a new ID and references the original test.
 - Pass condition: `TestHealthz`, `TestCreateLink`, `TestCreateLinkRejectsInvalidURL`, `TestRedirect`, and `TestRedirectNotFound` pass.
 - Result: PASS
 - Evidence: [runs/T-004-go-test.txt](runs/T-004-go-test.txt)
+
+## S-001: missing go.sum entry for puddle
+
+- Date: <DATE>
+- Stage: setup
+- Command: `go run ./cmd/links`
+- Error: `missing go.sum entry for module providing package github.com/jackc/puddle/v2`
+- Cause: `pgxpool` imports `puddle/v2`; `go.sum` did not yet contain its checksum.
+- Fix: `go get github.com/jackc/pgx/v5/pgxpool@v5.13.0`, then `go mod tidy`.
+- Result: fixed; the server started normally on retry.

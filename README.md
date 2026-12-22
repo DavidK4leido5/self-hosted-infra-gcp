@@ -6,41 +6,54 @@ Aiven PostgreSQL, without Kubernetes.
 
 ## Services
 
-- `gateway`: public entry point, request routing, and authentication enforcement.
+- `gateway`: public entry point, routing, and authentication enforcement. Not built yet.
 - `auth`: users, login, and sessions.
-- `links`: link creation, listing, and redirects.
+- `links`: creates and redirects short links.
 
-Only `links` exists so far. It stores links in PostgreSQL. The links API is not
-authenticated yet and is for local development only.
+`auth` and `links` exist so far. The gateway will connect them and enforce
+authentication. The API is local-only until then.
 
-## Run locally
+## Local development
 
 Requirements: Go 1.22 or newer, Docker, and Git Bash.
 
-1. Create your local environment file:
+    cp .env.example .env
+    docker compose up -d db
 
-        cp .env.example .env
+Apply each migration once per database:
 
-2. Start PostgreSQL:
+    docker compose exec -T db psql -v ON_ERROR_STOP=1 -U shortener -d shortener < migrations/0001_create_links.sql
+    docker compose exec -T db psql -v ON_ERROR_STOP=1 -U shortener -d shortener < migrations/0002_create_auth.sql
 
-        docker compose up -d db
+Load the local environment before running the services:
 
-3. Apply the database migration (only needed once per database):
+    set -a
+    source .env
+    set +a
 
-        docker compose exec -T db psql -v ON_ERROR_STOP=1 -U shortener -d shortener < migrations/0001_create_links.sql
+### Links service
 
-4. Load the environment and start the service:
+    go run ./cmd/links
 
-        set -a
-        source .env
-        set +a
-        go run ./cmd/links
+Listens on `http://127.0.0.1:8082`.
 
-The service listens on `http://127.0.0.1:8082`.
+- `GET /healthz`
+- `POST /api/links` with JSON `{"url":"https://example.com/"}`
+- `GET /{code}`
 
-- `GET /healthz` returns `{"status":"ok"}`.
-- `POST /api/links` with JSON `{"url":"https://example.com/"}` creates a link.
-- `GET /{code}` redirects to the stored URL.
+### Auth service
 
-Stop the server with Ctrl+C. Stop PostgreSQL with `docker compose down`.
+Create the local admin user once:
+
+    ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=local-admin-password go run ./cmd/adduser
+
+Then start the service:
+
+    go run ./cmd/auth
+
+Listens on `http://127.0.0.1:8081`.
+
+The admin password above is only for local development.
+
+Stop the services with Ctrl+C. Stop PostgreSQL with `docker compose down`.
 `docker compose down -v` also deletes the local database volume.
