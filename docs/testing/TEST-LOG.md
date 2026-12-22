@@ -58,3 +58,25 @@ this file. A retest gets a new ID and references the original test.
 - Cause: `pgxpool` imports `puddle/v2`; `go.sum` did not yet contain its checksum.
 - Fix: `go get github.com/jackc/pgx/v5/pgxpool@v5.13.0`, then `go mod tidy`.
 - Result: fixed; the server started normally on retry.
+
+## T-005: auth login, session validation, and logout
+
+- Date: <DATE>
+- Stage: integration
+- Commit: <COMMIT>
+- Environment: local, Git Bash on Windows, Docker PostgreSQL 17
+- Commands: login, me, internal validate, logout, and me-after-logout against `http://127.0.0.1:8081`; the session cookie was kept in a cookie jar outside the repository.
+- Pass condition: wrong password returns 401; valid login returns 200 and sets a session cookie; `GET /api/auth/me` and `GET /internal/sessions/validate` return 200 for that session; logout returns 204; a later `GET /api/auth/me` returns 401.
+- Result: PASS
+- Evidence: [runs/T-005-invalid-login.txt](runs/T-005-invalid-login.txt), [runs/T-005-login.txt](runs/T-005-login.txt), [runs/T-005-me.txt](runs/T-005-me.txt), [runs/T-005-validate.txt](runs/T-005-validate.txt), [runs/T-005-logout.txt](runs/T-005-logout.txt), [runs/T-005-me-after-logout.txt](runs/T-005-me-after-logout.txt)
+
+## T-006: auth password hashing unit test
+
+- Date: 6e1078a
+- Stage: unit
+- Commit: 2026-12-22
+- Environment: local, Git Bash on Windows
+- Command: `go test -v ./...`
+- Pass condition: `TestHashAndVerifyPassword` passes, and the existing links tests still pass.
+- Result: PASS
+- Evidence: [runs/T-006-go-test.txt](runs/T-006-go-test.txt)
