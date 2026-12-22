@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"shortener/internal/auth"
+	"shortener/internal/metrics"
 )
 
 func main() {
@@ -46,9 +47,15 @@ func main() {
 
 	secureCookies := os.Getenv("COOKIE_SECURE") == "true"
 
+	m := metrics.New("auth")
+	app := auth.NewHandler(auth.NewPostgresStore(pool), secureCookies)
+	mux := http.NewServeMux()
+	mux.Handle("GET /metrics", m.Handler())
+	mux.Handle("/", m.Middleware(app))
+
 	srv := &http.Server{
 		Addr:              net.JoinHostPort(host, port),
-		Handler:           auth.NewHandler(auth.NewPostgresStore(pool), secureCookies),
+		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

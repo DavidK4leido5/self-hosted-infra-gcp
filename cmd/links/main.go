@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"shortener/internal/links"
+	"shortener/internal/metrics"
 )
 
 func main() {
@@ -44,9 +45,15 @@ func main() {
 		os.Exit(1)
 	}
 
+	m := metrics.New("links")
+	app := links.NewHandler(links.NewPostgresStore(pool))
+	mux := http.NewServeMux()
+	mux.Handle("GET /metrics", m.Handler())
+	mux.Handle("/", m.Middleware(app))
+
 	srv := &http.Server{
 		Addr:              net.JoinHostPort(host, port),
-		Handler:           links.NewHandler(links.NewPostgresStore(pool)),
+		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

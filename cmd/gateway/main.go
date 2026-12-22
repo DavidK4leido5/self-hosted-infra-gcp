@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"shortener/internal/gateway"
+	"shortener/internal/metrics"
 )
 
 func main() {
@@ -34,9 +35,15 @@ func main() {
 		os.Exit(1)
 	}
 
+	m := metrics.New("gateway")
+	app := gateway.NewHandler(gateway.Config{AuthURL: authURL, LinksURL: linksURL})
+	mux := http.NewServeMux()
+	mux.Handle("GET /metrics", m.Handler())
+	mux.Handle("/", m.Middleware(app))
+
 	srv := &http.Server{
 		Addr:              net.JoinHostPort(host, port),
-		Handler:           gateway.NewHandler(gateway.Config{AuthURL: authURL, LinksURL: linksURL}),
+		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      30 * time.Second,

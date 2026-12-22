@@ -1,0 +1,36 @@
+groups:
+  - name: shortener
+    rules:
+      - alert: GatewayHighErrorRate
+        expr: |
+          sum(rate(shortener_http_requests_total{service="gateway",status=~"5.."}[30s]))
+          /
+          clamp_min(sum(rate(shortener_http_requests_total{service="gateway"}[30s])), 1)
+          > 0.05
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Gateway 5xx ratio is above 5%"
+          description: "The gateway 5xx ratio over the last 30s exceeded 5% for 15s."
+
+      - alert: HighRequestLatency
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le, service) (rate(shortener_http_request_duration_seconds_bucket[1m]))
+          ) > 0.5
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} p95 latency is above 500ms"
+          description: "p95 latency over the last minute exceeded 500ms for 30s."
+
+      - alert: TargetDown
+        expr: up{job=~"gateway|auth|links"} == 0
+        for: 20s
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} target {{ $labels.instance }} is down"
+          description: "Prometheus has failed to scrape this target for 20s."
