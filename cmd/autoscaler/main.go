@@ -104,12 +104,28 @@ func main() {
 // Prometheus discovery can lag after a manual scale-down, so it is not used as
 // the startup source of truth.
 func (a *autoscaler) initializeReplicas(ctx context.Context) {
+	counts, err := a.composeRunningCounts(ctx)
+	if err != nil {
+		slog.Warn("could not initialize replica counts from Compose", "err", err)
+		return
+	}
+	for _, svc := range a.services {
+		if n := counts[svc.name]; n > 0 {
+			svc.replicas = n
+			slog.Info("initial replica count", "service", svc.name, "replicas", n)
+		}
+	}
+}
+
+// composeRunningCounts counts currently running containers per Compose service.
+// It is also used for reconciliation, so a killed replica is replaced without
+// waiting for Prometheus discovery and health counters to catch up.
+func (a *autoscaler) composeRunningCounts(ctx context.Context) (map[string]int, error) {
 	cmd := exec.CommandContext(ctx, "docker", "compose", "ps", "--format", "{{.Service}}")
 	cmd.Dir = a.composeDir
 	out, err := cmd.Output()
 	if err != nil {
-		slog.Warn("could not initialize replica counts from Compose", "err", err)
-		return
+		return nil, err
 	}
 	counts := make(map[string]int)
 	for _, line := range strings.Split(string(out), "\n") {
@@ -118,12 +134,7 @@ func (a *autoscaler) initializeReplicas(ctx context.Context) {
 			counts[name]++
 		}
 	}
-	for _, svc := range a.services {
-		if n := counts[svc.name]; n > 0 {
-			svc.replicas = n
-			slog.Info("initial replica count", "service", svc.name, "replicas", n)
-		}
-	}
+	return counts, nil
 }
 
 func (a *autoscaler) run(ctx context.Context) {
@@ -142,6 +153,13 @@ func (a *autoscaler) tick(ctx context.Context) {
 	now := time.Now()
 	next := make(map[string]int, len(a.services))
 	changed := make(map[string]bool, len(a.services))
+	reconciled := make(map[string]bool, len(a.services))
+
+	runningCounts, err := a.composeRunningCounts(ctx)
+	if err != nil {
+		slog.Warn("skipping tick: compose state unavailable", "err", err)
+		return
+	}
 
 	for _, svc := range a.services {
 		observedF, err := a.query(ctx, fmt.Sprintf(`count(up{job="%s"})`, svc.name))
@@ -175,10 +193,15 @@ func (a *autoscaler) tick(ctx context.Context) {
 		cur := svc.replicas
 		perReplica := rps / float64(healthy)
 		desired := desiredReplicas(rps, a.targetRPS, a.minReplicas, a.maxReplicas)
+		running := runningCounts[svc.name]
 		n := cur
 		action := "none"
 		switch {
 		case desired == cur:
+			if (observed < cur || healthy < cur || running < cur) && now.Sub(svc.lastChange) >= a.cooldown {
+				action = "reconcile"
+				reconciled[svc.name] = true
+			}
 		case now.Sub(svc.lastChange) < a.cooldown:
 			action = "cooldown"
 		case desired > cur:
@@ -200,6 +223,7 @@ func (a *autoscaler) tick(ctx context.Context) {
 			"service", svc.name,
 			"current_replicas", cur,
 			"observed_replicas", observed,
+			"running_replicas", running,
 			"healthy", healthy,
 			"rps", round2(rps),
 			"per_replica_rps", round2(perReplica),
@@ -211,7 +235,7 @@ func (a *autoscaler) tick(ctx context.Context) {
 		changed[svc.name] = n != cur
 	}
 
-	if !changed["gateway"] && !changed["links"] {
+	if !changed["gateway"] && !changed["links"] && !reconciled["gateway"] && !reconciled["links"] {
 		return
 	}
 
@@ -220,6 +244,10 @@ func (a *autoscaler) tick(ctx context.Context) {
 		return
 	}
 	for _, svc := range a.services {
+		if reconciled[svc.name] {
+			slog.Info("reconcile applied", "service", svc.name, "replicas", svc.replicas)
+			svc.lastChange = time.Now()
+		}
 		if changed[svc.name] {
 			slog.Info("scale applied", "service", svc.name, "from", svc.replicas, "to", next[svc.name])
 			svc.replicas = next[svc.name]

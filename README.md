@@ -113,6 +113,12 @@ the actual replica counts from `docker compose ps` so manual scale changes do
 not become stale Prometheus observations. The target is deliberately low so
 the drill is visible on one laptop; it is not a production capacity number.
 
+It also reconciles replicas: when the running container count for gateway or
+links drops below the tracked replica count, the autoscaler calls Compose to
+recreate the missing replica. This is what replaced a manually killed
+container in the self-healing drill. Docker's restart policy does not restart
+a container that was explicitly killed, so the controller does this work.
+
 Stop the autoscaler before scaling replicas manually. Use `-run-for 3m` to stop
 it automatically after a drill.
 
@@ -122,6 +128,22 @@ On SIGTERM or SIGINT, gateway, auth, and links switch `/readyz` to 503, wait 7
 seconds for Envoy health checks to remove them from their clusters, then stop
 the HTTP server gracefully. Compose allows 20 seconds before killing a
 container. This is what makes scaling down without dropped requests possible.
+
+## Failure behavior
+
+- Gateway validates the session on every protected request and fails closed
+  with 503 when auth is unavailable. Public redirects do not require auth.
+- Envoy health checks call /readyz every 2s. A host is removed after two
+  failures and readded after two successes.
+- Envoy retries GET requests on 5xx, reset, and connection failure, at most
+  twice, preferring a different host than the one that just failed. POST
+  requests such as login and link creation are never retried.
+- Envoy's connect timeout is 0.25s, so a dead local replica fails over quickly.
+- The service and container timeouts remain short: the gateway has a 2s auth
+  client timeout and a 5s upstream response-header timeout; link creation
+  limits URL length to 2048 bytes and accepts only http or https targets.
+- The local metrics endpoint is blocked at public Envoy; /metrics is reachable
+  only inside the Compose network and is scraped directly by Prometheus.
 
 ## Host development
 
