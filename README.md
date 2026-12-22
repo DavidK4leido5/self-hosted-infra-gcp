@@ -4,16 +4,27 @@ A URL shortener built as a step-by-step, self-hosted infrastructure showcase.
 The current deployment runs on two GCP VMs with Terraform, Docker, Go, Envoy,
 and managed PostgreSQL (Neon in the current deployment), without Kubernetes.
 
-## Current GCP deployment
+## GCP lifecycle
 
-Live at https://34.142.155.78.sslip.io. A single edge VM terminates TLS with a
-Let's Encrypt certificate and proxies to the app VM, which runs the same Compose
-stack as local plus a systemd-managed autoscaler. The domain is a temporary
-sslip.io name pointing at the static IP.
+GCP is kept torn down when not in use so trial credits are not burned by idle VMs.
+Run these from Git Bash:
 
-See [infra/gcp/README.md](infra/gcp/README.md) for the Terraform, deployment,
-validation, and cleanup steps, and for the known limits of the single-edge
-deployment. The test history is in [docs/testing/TEST-LOG.md](docs/testing/TEST-LOG.md).
+    bash infra/gcp/up.sh    # cold start took about 15 minutes in validation
+    # use the https://<ip>.sslip.io URL printed by the script
+    bash infra/gcp/down.sh
+
+`up.sh` creates the VMs and static IP with Terraform, builds and starts the
+Compose stack and autoscaler, obtains a Let's Encrypt certificate for the new
+domain, and prints the URL. `down.sh` destroys the VMs, disks, VPC, firewall
+rules, and static IP. The managed Neon database and local credentials persist
+between runs, and so does `infra/gcp/terraform.tfstate`.
+
+The static IP is released on down, so the URL changes on the next up. The
+scripts use the DSN in `~/.config/shortener-gcp/db-url.txt` and the admin
+password in `~/.config/shortener-gcp/admin.txt`.
+
+See [infra/gcp/README.md](infra/gcp/README.md) for details and known limits. The
+test history is in [docs/testing/TEST-LOG.md](docs/testing/TEST-LOG.md).
 
 ## Services
 

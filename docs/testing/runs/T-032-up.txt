@@ -1,0 +1,309 @@
+
+== Terraform apply (SSH allowed from 49.148.35.181/32) ==
+google_compute_firewall.edge_to_app: Creation complete after 12s [id=projects/project-2d24a16b-3593-4dcf-a00/global/firewalls/shortener-edge-to-app]
+google_compute_firewall.web: Creation complete after 12s [id=projects/project-2d24a16b-3593-4dcf-a00/global/firewalls/shortener-allow-web]
+google_compute_subnetwork.subnet: Still creating... [00m20s elapsed]
+google_compute_subnetwork.subnet: Creation complete after 23s [id=projects/project-2d24a16b-3593-4dcf-a00/regions/asia-southeast1/subnetworks/shortener-subnet]
+google_compute_instance.app: Creating...
+google_compute_instance.edge: Creating...
+google_compute_instance.app: Still creating... [00m10s elapsed]
+google_compute_instance.edge: Still creating... [00m10s elapsed]
+google_compute_instance.app: Creation complete after 19s [id=projects/project-2d24a16b-3593-4dcf-a00/zones/asia-southeast1-b/instances/shortener-app]
+google_compute_instance.edge: Still creating... [00m20s elapsed]
+google_compute_instance.edge: Creation complete after 29s [id=projects/project-2d24a16b-3593-4dcf-a00/zones/asia-southeast1-b/instances/shortener-edge]
+
+Apply complete! Resources: 8 added, 0 changed, 0 destroyed.
+
+Outputs:
+
+app_external_ip = "34.142.155.78"
+app_private_ip = "10.42.0.2"
+edge_domain = "34.87.11.58.sslip.io"
+edge_ip = "34.87.11.58"
+project_id = "project-2d24a16b-3593-4dcf-a00"
+zone = "asia-southeast1-b"
+
+== Edge https://34.87.11.58.sslip.io (34.87.11.58); app 34.142.155.78 (10.42.0.2) ==
+Waiting for SSH and Docker bootstrap on 34.87.11.58............................ ready
+Waiting for SSH and Docker bootstrap on 34.142.155.78 ready
+
+== Upload application source and environment ==
+Warning: Permanently added '34.142.155.78' (ED25519) to the list of known hosts.
+Warning: Permanently added '34.142.155.78' (ED25519) to the list of known hosts.
+Warning: Permanently added '34.142.155.78' (ED25519) to the list of known hosts.
+
+== Build and start app stack on app VM ==
+Warning: Permanently added '34.142.155.78' (ED25519) to the list of known hosts.
+
+----- RETRY after detached build fix (commit 36124db) -----
+
+== Terraform apply (SSH allowed from 49.148.35.181/32) ==
+google_compute_firewall.web: Refreshing state... [id=projects/project-2d24a16b-3593-4dcf-a00/global/firewalls/shortener-allow-web]
+google_compute_firewall.ssh: Refreshing state... [id=projects/project-2d24a16b-3593-4dcf-a00/global/firewalls/shortener-allow-ssh]
+google_compute_subnetwork.subnet: Refreshing state... [id=projects/project-2d24a16b-3593-4dcf-a00/regions/asia-southeast1/subnetworks/shortener-subnet]
+data.google_compute_image.ubuntu: Read complete after 1s [id=projects/ubuntu-os-cloud/global/images/ubuntu-2404-noble-amd64-v20261217]
+google_compute_instance.app: Refreshing state... [id=projects/project-2d24a16b-3593-4dcf-a00/zones/asia-southeast1-b/instances/shortener-app]
+google_compute_instance.edge: Refreshing state... [id=projects/project-2d24a16b-3593-4dcf-a00/zones/asia-southeast1-b/instances/shortener-edge]
+
+No changes. Your infrastructure matches the configuration.
+
+Terraform has compared your real infrastructure against your configuration
+and found no differences, so no changes are needed.
+
+Apply complete! Resources: 0 added, 0 changed, 0 destroyed.
+
+Outputs:
+
+app_external_ip = "34.142.155.78"
+app_private_ip = "10.42.0.2"
+edge_domain = "34.87.11.58.sslip.io"
+edge_ip = "34.87.11.58"
+project_id = "project-2d24a16b-3593-4dcf-a00"
+zone = "asia-southeast1-b"
+
+== Edge https://34.87.11.58.sslip.io (34.87.11.58); app 34.142.155.78 (10.42.0.2) ==
+Waiting for SSH and Docker bootstrap on 34.87.11.58 ready
+Waiting for SSH and Docker bootstrap on 34.142.155.78 ready
+
+== Upload application source and environment ==
+Warning: Permanently added '34.142.155.78' (ED25519) to the list of known hosts.
+Warning: Permanently added '34.142.155.78' (ED25519) to the list of known hosts.
+Warning: Permanently added '34.142.155.78' (ED25519) to the list of known hosts.
+
+== Build and start app stack on app VM ==
+Warning: Permanently added '34.142.155.78' (ED25519) to the list of known hosts.
+build started in background
+Building app images on the app VM (first build takes several minutes)Warning: Permanently added '34.142.155.78' (ED25519) to the list of known hosts.
+#13 [gateway build 1/6] FROM docker.io/library/golang:1.27.5@sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a
+#13 resolve docker.io/library/golang:1.27.5@sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a 0.0s done
+#13 DONE 23.9s
+
+#9 [gateway stage-1 1/2] FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+#9 resolve gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab 0.0s done
+#9 DONE 6.9s
+
+#38 [gateway internal] load build context
+#38 transferring context: 2.33kB 0.0s done
+#38 DONE 0.0s
+
+#14 [gateway build 2/6] WORKDIR /src
+#14 CACHED
+
+#39 [gateway build 3/6] COPY go.mod go.sum ./
+#39 CACHED
+
+#40 [gateway build 4/6] RUN go mod download
+#40 DONE 3.6s
+
+#41 [gateway build 5/6] COPY . .
+#41 DONE 0.1s
+
+#42 [gateway build 6/6] RUN test -n "gateway"     && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/service "./cmd/gateway"
+
+error: compose build failed with exit 1
+If GCP resources were already created, run bash infra/gcp/down.sh.
+
+----- RETRY 2 after stale-build cleanup fix (commit 09b6c5b) -----
+
+== Terraform apply (SSH allowed from 49.148.35.181/32) ==
+google_compute_firewall.web: Refreshing state... [id=projects/project-2d24a16b-3593-4dcf-a00/global/firewalls/shortener-allow-web]
+google_compute_firewall.ssh: Refreshing state... [id=projects/project-2d24a16b-3593-4dcf-a00/global/firewalls/shortener-allow-ssh]
+google_compute_firewall.edge_to_app: Refreshing state... [id=projects/project-2d24a16b-3593-4dcf-a00/global/firewalls/shortener-edge-to-app]
+data.google_compute_image.ubuntu: Read complete after 1s [id=projects/ubuntu-os-cloud/global/images/ubuntu-2404-noble-amd64-v20261217]
+google_compute_instance.app: Refreshing state... [id=projects/project-2d24a16b-3593-4dcf-a00/zones/asia-southeast1-b/instances/shortener-app]
+google_compute_instance.edge: Refreshing state... [id=projects/project-2d24a16b-3593-4dcf-a00/zones/asia-southeast1-b/instances/shortener-edge]
+
+No changes. Your infrastructure matches the configuration.
+
+Terraform has compared your real infrastructure against your configuration
+and found no differences, so no changes are needed.
+
+Apply complete! Resources: 0 added, 0 changed, 0 destroyed.
+
+Outputs:
+
+app_external_ip = "34.142.155.78"
+app_private_ip = "10.42.0.2"
+edge_domain = "34.87.11.58.sslip.io"
+edge_ip = "34.87.11.58"
+project_id = "project-2d24a16b-3593-4dcf-a00"
+zone = "asia-southeast1-b"
+
+== Edge https://34.87.11.58.sslip.io (34.87.11.58); app 34.142.155.78 (10.42.0.2) ==
+Waiting for SSH and Docker bootstrap on 34.87.11.58 ready
+Waiting for SSH and Docker bootstrap on 34.142.155.78 ready
+
+== Upload application source and environment ==
+Warning: Permanently added '34.142.155.78' (ED25519) to the list of known hosts.
+Warning: Permanently added '34.142.155.78' (ED25519) to the list of known hosts.
+Warning: Permanently added '34.142.155.78' (ED25519) to the list of known hosts.
+
+== Build and start app stack on app VM ==
+Warning: Permanently added '34.142.155.78' (ED25519) to the list of known hosts.
+build started in background
+Building app images on the app VM (first build takes several minutes)Warning: Permanently added '34.142.155.78' (ED25519) to the list of known hosts.
+ Container shortener-prometheus-1  Created
+ Container shortener-grafana-1  Creating
+ Container shortener-grafana-1  Created
+ Container shortener-db-1  Starting
+ Container shortener-alert-sink-1  Starting
+ Container shortener-alert-sink-1  Started
+ Container shortener-alertmanager-1  Starting
+ Container shortener-db-1  Started
+ Container shortener-db-1  Waiting
+ Container shortener-db-1  Waiting
+ Container shortener-alertmanager-1  Started
+ Container shortener-db-1  Healthy
+ Container shortener-links-1  Starting
+ Container shortener-db-1  Healthy
+ Container shortener-auth-1  Starting
+ Container shortener-links-1  Started
+ Container shortener-auth-1  Started
+ Container shortener-gateway-1  Starting
+ Container shortener-gateway-1  Started
+ Container shortener-envoy-1  Starting
+ Container shortener-prometheus-1  Starting
+ Container shortener-envoy-1  Started
+ Container shortener-prometheus-1  Started
+ Container shortener-grafana-1  Starting
+ Container shortener-grafana-1  Started
+
+error: compose build failed with exit 1
+If GCP resources were already created, run bash infra/gcp/down.sh.
+
+----- RETRY 3 after tolerant compose exit handling (commit 6270713) -----
+
+== Terraform apply (SSH allowed from 49.148.35.181/32) ==
+google_compute_subnetwork.subnet: Refreshing state... [id=projects/project-2d24a16b-3593-4dcf-a00/regions/asia-southeast1/subnetworks/shortener-subnet]
+google_compute_firewall.edge_to_app: Refreshing state... [id=projects/project-2d24a16b-3593-4dcf-a00/global/firewalls/shortener-edge-to-app]
+google_compute_firewall.ssh: Refreshing state... [id=projects/project-2d24a16b-3593-4dcf-a00/global/firewalls/shortener-allow-ssh]
+data.google_compute_image.ubuntu: Read complete after 1s [id=projects/ubuntu-os-cloud/global/images/ubuntu-2404-noble-amd64-v20261217]
+google_compute_instance.app: Refreshing state... [id=projects/project-2d24a16b-3593-4dcf-a00/zones/asia-southeast1-b/instances/shortener-app]
+google_compute_instance.edge: Refreshing state... [id=projects/project-2d24a16b-3593-4dcf-a00/zones/asia-southeast1-b/instances/shortener-edge]
+
+No changes. Your infrastructure matches the configuration.
+
+Terraform has compared your real infrastructure against your configuration
+and found no differences, so no changes are needed.
+
+Apply complete! Resources: 0 added, 0 changed, 0 destroyed.
+
+Outputs:
+
+app_external_ip = "34.142.155.78"
+app_private_ip = "10.42.0.2"
+edge_domain = "34.87.11.58.sslip.io"
+edge_ip = "34.87.11.58"
+project_id = "project-2d24a16b-3593-4dcf-a00"
+zone = "asia-southeast1-b"
+
+== Edge https://34.87.11.58.sslip.io (34.87.11.58); app 34.142.155.78 (10.42.0.2) ==
+Waiting for SSH and Docker bootstrap on 34.87.11.58 ready
+Waiting for SSH and Docker bootstrap on 34.142.155.78 ready
+
+== Upload application source and environment ==
+Warning: Permanently added '34.142.155.78' (ED25519) to the list of known hosts.
+Warning: Permanently added '34.142.155.78' (ED25519) to the list of known hosts.
+Warning: Permanently added '34.142.155.78' (ED25519) to the list of known hosts.
+
+== Build and start app stack on app VM ==
+Warning: Permanently added '34.142.155.78' (ED25519) to the list of known hosts.
+build started in background
+Building app images on the app VM (first build takes several minutes) compose exited 1; checking the running stack
+Warning: Permanently added '34.142.155.78' (ED25519) to the list of known hosts.
+ Container shortener-links-1  Started
+ Container shortener-auth-1  Started
+ Container shortener-gateway-1  Starting
+ Container shortener-gateway-1  Started
+ Container shortener-envoy-1  Starting
+ Container shortener-prometheus-1  Starting
+ Container shortener-envoy-1  Started
+ Container shortener-prometheus-1  Started
+ Container shortener-grafana-1  Starting
+ Container shortener-grafana-1  Started
+
+== Build and start autoscaler service ==
+Warning: Permanently added '34.142.155.78' (ED25519) to the list of known hosts.
+Unable to find image 'golang:1.27.5' locally
+1.27.5: Pulling from library/golang
+Digest: sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a
+Status: Downloaded newer image for golang:1.27.5
+Created symlink /etc/systemd/system/multi-user.target.wants/shortener-autoscaler.service → /etc/systemd/system/shortener-autoscaler.service.
+
+== Wait for app health ==
+app health ok
+
+== Wait for Envoy backend membership ==
+backend membership ok
+
+== Wait for DNS for 34.87.11.58.sslip.io ==
+
+== Issue or reuse the Let's Encrypt certificate on the edge VM ==
+Warning: Permanently added '34.87.11.58' (ED25519) to the list of known hosts.
+Requesting Let's Encrypt certificate for 34.87.11.58.sslip.io
+Unable to find image 'certbot/certbot:latest' locally
+latest: Pulling from certbot/certbot
+94268b050f52: Pulling fs layer
+80685f97c84d: Pulling fs layer
+74c614fb2c68: Pulling fs layer
+d3a065950fec: Pulling fs layer
+5aab2672a460: Pulling fs layer
+75180169f170: Pulling fs layer
+503c045907e9: Pulling fs layer
+088b86e563aa: Pulling fs layer
+93a74c1a213b: Pulling fs layer
+ebe0f3a06483: Pulling fs layer
+a9f8a4a0c343: Pulling fs layer
+94268b050f52: Download complete
+5aab2672a460: Download complete
+503c045907e9: Download complete
+088b86e563aa: Download complete
+93a74c1a213b: Download complete
+75180169f170: Download complete
+ebe0f3a06483: Download complete
+74c614fb2c68: Download complete
+a9f8a4a0c343: Download complete
+80685f97c84d: Download complete
+74c614fb2c68: Pull complete
+d3a065950fec: Download complete
+94268b050f52: Pull complete
+80685f97c84d: Pull complete
+5aab2672a460: Pull complete
+088b86e563aa: Pull complete
+93a74c1a213b: Pull complete
+503c045907e9: Pull complete
+75180169f170: Pull complete
+ebe0f3a06483: Pull complete
+a9f8a4a0c343: Pull complete
+d3a065950fec: Pull complete
+Digest: sha256:413b8d8eecba42541b89c2e0fa9bcc858ac110447371a7f4fd79b789283344dc
+Status: Downloaded newer image for certbot/certbot:latest
+Saving debug log to /var/log/letsencrypt/letsencrypt.log
+Account registered.
+Requesting a certificate for 34.87.11.58.sslip.io
+
+Successfully received certificate.
+Certificate is saved at: /etc/letsencrypt/live/34.87.11.58.sslip.io/fullchain.pem
+Key is saved at:         /etc/letsencrypt/live/34.87.11.58.sslip.io/privkey.pem
+This certificate expires on 2027-03-22.
+These files will be updated when the certificate renews.
+NEXT STEPS:
+- The certificate will need to be renewed before it expires. Certbot can automatically renew the certificate in the background, but you may need to take steps to enable that functionality. See https://certbot.org/renewal-setup for instructions.
+
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+Help support the development of Certbot:
+https://eff.org/support-certbot
+
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+== Render, validate, and start edge Envoy ==
+Warning: Permanently added '34.87.11.58' (ED25519) to the list of known hosts.
+Warning: Permanently added '34.87.11.58' (ED25519) to the list of known hosts.
+shortener-edge Up 2 seconds
+
+== Wait for public HTTPS health ==
+
+GCP is up. Public URL: https://34.87.11.58.sslip.io
+Admin login and password: /c/Users/Dev/.config/shortener-gcp/admin.txt
+Tear down when done: bash infra/gcp/down.sh

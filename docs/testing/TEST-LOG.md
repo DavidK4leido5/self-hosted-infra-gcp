@@ -399,3 +399,64 @@ this file. A retest gets a new ID and references the original test.
 - Result: PASS
 - Observed: 8524 requests, 0% failures, 100% checks, p95 75.58ms. Autoscaler log (UTC): gateway 1 -> 2 at 08:07:10, links 1 -> 3 at 08:07:18, gateway 2 -> 4 at 08:07:31, links 3 -> 4 at 08:07:38, then gateway/links 4 -> 3 at 08:08:53, 3 -> 2 at 08:09:25, and 2 -> 1 at 08:09:56. Final compose and Envoy membership show one gateway and one links replica.
 - Evidence: [runs/T-031-k6-gcp-autoscale.txt](runs/T-031-k6-gcp-autoscale.txt), [runs/T-031-gcp-autoscaler.log](runs/T-031-gcp-autoscaler.log), [runs/T-031-gcp-final-state.txt](runs/T-031-gcp-final-state.txt)
+
+
+## T-032: GCP up.sh, first runs
+
+- Date: 2026-12-22
+- Stage: cloud lifecycle
+- Commits: 3431f7f, 36124db, 09b6c5b, 6270713
+- Environment: GCP asia-southeast1-b, Terraform, Git Bash on Windows
+- Goal: bring a torn-down deployment back with one script.
+- Result: FAIL, fixed before retest
+- Observed:
+  1. The first run reached the app build, then the test harness killed the foreground command at 600s while the Go build was still running. The remote compose build kept running and the retry started a duplicate build that exited 1. Fixed by detaching the compose build on the VM and polling for its exit marker (36124db).
+  2. The next run still raced the leftover build. Fixed by clearing any earlier compose build before starting the detached build (09b6c5b).
+  3. Compose then built and started every container but returned exit 1. up.sh treated that as fatal before building the autoscaler or issuing TLS. The stack was healthy. Fixed by continuing to check app health and Envoy backend membership when compose returns nonzero (6270713).
+- Retest: T-033.
+- Evidence: [runs/T-032-up.txt](runs/T-032-up.txt) (contains all retries and the final successful run)
+
+## T-033: GCP up.sh retest and live smoke
+
+- Date: 2026-12-22
+- Stage: cloud lifecycle
+- Commit: 6270713
+- Environment: same as T-032; Terraform reported no changes because the VMs from the first attempt were still up.
+- Result: PASS
+- Observed: compose exited 1 again but all containers were running; up.sh accepted the stack only after app health and auth, gateway, and links Envoy membership were all healthy. Autoscaler systemd service was installed and started. Let's Encrypt issued a certificate for 34.87.11.58.sslip.io. Edge Envoy validated and started. Public smoke: health 200, login 200, link create 201 (code 5n4w7273), redirect 302 to https://example.com/.
+- Evidence: [runs/T-032-up.txt](runs/T-032-up.txt), [runs/T-033-live-smoke.txt](runs/T-033-live-smoke.txt)
+
+## T-034: GCP down.sh teardown
+
+- Date: 2026-12-22
+- Stage: cloud lifecycle
+- Commit: 6270713
+- Command: `bash infra/gcp/down.sh`
+- Pass condition: Terraform destroy completes; no instances, addresses, or disks remain; public endpoint unreachable; local state and Neon database kept.
+- Result: PASS
+- Observed: 8 resources destroyed. gcloud compute instances list, addresses list, and disks list returned empty. https://34.87.11.58.sslip.io/healthz returned HTTP 000. Terraform state, local credentials, SSH keys, and the Neon database were kept.
+- Evidence: [runs/T-034-down.txt](runs/T-034-down.txt)
+
+
+## T-035: GCP up.sh cold start from fully destroyed state
+
+- Date: 2026-12-22
+- Stage: cloud lifecycle
+- Commit: 6270713
+- Environment: GCP asia-southeast1-b, Git Bash on Windows, fully destroyed after T-034
+- Command: `bash infra/gcp/up.sh`
+- Pass condition: Terraform creates all resources, app stack and autoscaler start, certificate is issued for the new edge IP, public HTTPS health and the login/create/redirect flow pass.
+- Result: PASS
+- Observed: Terraform created 8 resources. The script waited for Docker bootstrap on both VMs, built and started the stack, installed the autoscaler systemd service, and verified app health and all three Envoy backends. Let's Encrypt issued a certificate for the new edge IP, 34.142.155.78, and edge Envoy validated and started. Public smoke: health 200, login 200, link create 201 (code 7j4hm4en), redirect 302 to https://example.com/. The cold start took about 15 minutes, mostly the first Docker image build on the e2-medium VM.
+- Evidence: [runs/T-035-up-cold.txt](runs/T-035-up-cold.txt), [runs/T-035-live-smoke.txt](runs/T-035-live-smoke.txt)
+
+## T-036: GCP final down.sh teardown
+
+- Date: 2026-12-22
+- Stage: cloud lifecycle
+- Commit: 6270713
+- Command: `bash infra/gcp/down.sh`
+- Pass condition: Terraform destroy completes; no GCP billable compute resources remain; public endpoint unreachable.
+- Result: PASS
+- Observed: 8 resources destroyed. gcloud compute instances list, addresses list, and disks list returned empty. The public URL returned HTTP 000. Terraform state, local credentials, SSH keys, and the Neon database were kept. The deployment is left torn down.
+- Evidence: [runs/T-036-down.txt](runs/T-036-down.txt), [runs/T-036-resources-after.txt](runs/T-036-resources-after.txt)

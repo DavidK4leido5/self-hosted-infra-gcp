@@ -1,0 +1,26 @@
+Destroying GCP VMs, disks, network, firewall rules, and the static IP...
+google_compute_instance.edge: Still destroying... [id=projects/project-2d24a16b-3593-4dcf-a00...-southeast1-b/instances/shortener-edge, 00m40s elapsed]
+google_compute_instance.edge: Still destroying... [id=projects/project-2d24a16b-3593-4dcf-a00...-southeast1-b/instances/shortener-edge, 00m50s elapsed]
+google_compute_instance.app: Still destroying... [id=projects/project-2d24a16b-3593-4dcf-a00...a-southeast1-b/instances/shortener-app, 00m50s elapsed]
+google_compute_instance.app: Still destroying... [id=projects/project-2d24a16b-3593-4dcf-a00...a-southeast1-b/instances/shortener-app, 01m00s elapsed]
+google_compute_instance.edge: Still destroying... [id=projects/project-2d24a16b-3593-4dcf-a00...-southeast1-b/instances/shortener-edge, 01m00s elapsed]
+google_compute_instance.app: Destruction complete after 1m4s
+google_compute_instance.edge: Destruction complete after 1m5s
+google_compute_subnetwork.subnet: Destroying... [id=projects/project-2d24a16b-3593-4dcf-a00/regions/asia-southeast1/subnetworks/shortener-subnet]
+google_compute_address.edge: Destroying... [id=projects/project-2d24a16b-3593-4dcf-a00/regions/asia-southeast1/addresses/shortener-edge-ip]
+google_compute_address.edge: Still destroying... [id=projects/project-2d24a16b-3593-4dcf-a00...southeast1/addresses/shortener-edge-ip, 00m10s elapsed]
+google_compute_subnetwork.subnet: Still destroying... [id=projects/project-2d24a16b-3593-4dcf-a00...outheast1/subnetworks/shortener-subnet, 00m10s elapsed]
+google_compute_address.edge: Destruction complete after 11s
+google_compute_subnetwork.subnet: Destruction complete after 12s
+google_compute_network.vpc: Destroying... [id=projects/project-2d24a16b-3593-4dcf-a00/global/networks/shortener-vpc]
+google_compute_network.vpc: Still destroying... [id=projects/project-2d24a16b-3593-4dcf-a00/global/networks/shortener-vpc, 00m10s elapsed]
+google_compute_network.vpc: Still destroying... [id=projects/project-2d24a16b-3593-4dcf-a00/global/networks/shortener-vpc, 00m20s elapsed]
+google_compute_network.vpc: Still destroying... [id=projects/project-2d24a16b-3593-4dcf-a00/global/networks/shortener-vpc, 00m30s elapsed]
+google_compute_network.vpc: Destruction complete after 34s
+
+Destroy complete! Resources: 8 destroyed.
+
+GCP compute resources are destroyed. The managed Neon database, local credentials,
+SSH keys, and infra/gcp/terraform.tfstate are kept for the next up.sh run.
+
+Run up.sh when you want the stack again.

@@ -1,0 +1,124 @@
+
+== Terraform apply (SSH allowed from 49.148.35.181/32) ==
+google_compute_firewall.edge_to_app: Creation complete after 12s [id=projects/project-2d24a16b-3593-4dcf-a00/global/firewalls/shortener-edge-to-app]
+google_compute_firewall.web: Creation complete after 13s [id=projects/project-2d24a16b-3593-4dcf-a00/global/firewalls/shortener-allow-web]
+google_compute_firewall.ssh: Creation complete after 13s [id=projects/project-2d24a16b-3593-4dcf-a00/global/firewalls/shortener-allow-ssh]
+google_compute_subnetwork.subnet: Still creating... [00m20s elapsed]
+google_compute_subnetwork.subnet: Creation complete after 24s [id=projects/project-2d24a16b-3593-4dcf-a00/regions/asia-southeast1/subnetworks/shortener-subnet]
+google_compute_instance.app: Creating...
+google_compute_instance.edge: Creating...
+google_compute_instance.app: Still creating... [00m10s elapsed]
+google_compute_instance.edge: Still creating... [00m10s elapsed]
+google_compute_instance.edge: Creation complete after 18s [id=projects/project-2d24a16b-3593-4dcf-a00/zones/asia-southeast1-b/instances/shortener-edge]
+google_compute_instance.app: Creation complete after 18s [id=projects/project-2d24a16b-3593-4dcf-a00/zones/asia-southeast1-b/instances/shortener-app]
+
+Apply complete! Resources: 8 added, 0 changed, 0 destroyed.
+
+Outputs:
+
+app_external_ip = "34.87.11.58"
+app_private_ip = "10.42.0.2"
+edge_domain = "34.142.155.78.sslip.io"
+edge_ip = "34.142.155.78"
+project_id = "project-2d24a16b-3593-4dcf-a00"
+zone = "asia-southeast1-b"
+
+== Edge https://34.142.155.78.sslip.io (34.142.155.78); app 34.87.11.58 (10.42.0.2) ==
+Waiting for SSH and Docker bootstrap on 34.142.155.78............................ ready
+Waiting for SSH and Docker bootstrap on 34.87.11.58 ready
+
+== Upload application source and environment ==
+Warning: Permanently added '34.87.11.58' (ED25519) to the list of known hosts.
+Warning: Permanently added '34.87.11.58' (ED25519) to the list of known hosts.
+Warning: Permanently added '34.87.11.58' (ED25519) to the list of known hosts.
+
+== Build and start app stack on app VM ==
+Warning: Permanently added '34.87.11.58' (ED25519) to the list of known hosts.
+build started in background
+Building app images on the app VM (first build takes several minutes)........................................................................ done
+
+== Build and start autoscaler service ==
+Warning: Permanently added '34.87.11.58' (ED25519) to the list of known hosts.
+Unable to find image 'golang:1.27.5' locally
+1.27.5: Pulling from library/golang
+Digest: sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a
+Status: Downloaded newer image for golang:1.27.5
+Created symlink /etc/systemd/system/multi-user.target.wants/shortener-autoscaler.service → /etc/systemd/system/shortener-autoscaler.service.
+
+== Wait for app health ==
+app health ok
+
+== Wait for Envoy backend membership ==
+backend membership ok
+
+== Wait for DNS for 34.142.155.78.sslip.io ==
+
+== Issue or reuse the Let's Encrypt certificate on the edge VM ==
+Warning: Permanently added '34.142.155.78' (ED25519) to the list of known hosts.
+Requesting Let's Encrypt certificate for 34.142.155.78.sslip.io
+Unable to find image 'certbot/certbot:latest' locally
+latest: Pulling from certbot/certbot
+80685f97c84d: Pulling fs layer
+93a74c1a213b: Pulling fs layer
+74c614fb2c68: Pulling fs layer
+a9f8a4a0c343: Pulling fs layer
+94268b050f52: Pulling fs layer
+d3a065950fec: Pulling fs layer
+503c045907e9: Pulling fs layer
+088b86e563aa: Pulling fs layer
+75180169f170: Pulling fs layer
+ebe0f3a06483: Pulling fs layer
+5aab2672a460: Pulling fs layer
+93a74c1a213b: Download complete
+088b86e563aa: Download complete
+5aab2672a460: Download complete
+503c045907e9: Download complete
+75180169f170: Download complete
+94268b050f52: Download complete
+ebe0f3a06483: Download complete
+74c614fb2c68: Download complete
+a9f8a4a0c343: Download complete
+80685f97c84d: Download complete
+74c614fb2c68: Pull complete
+94268b050f52: Pull complete
+d3a065950fec: Download complete
+088b86e563aa: Pull complete
+5aab2672a460: Pull complete
+80685f97c84d: Pull complete
+93a74c1a213b: Pull complete
+503c045907e9: Pull complete
+75180169f170: Pull complete
+ebe0f3a06483: Pull complete
+a9f8a4a0c343: Pull complete
+d3a065950fec: Pull complete
+Digest: sha256:413b8d8eecba42541b89c2e0fa9bcc858ac110447371a7f4fd79b789283344dc
+Status: Downloaded newer image for certbot/certbot:latest
+Saving debug log to /var/log/letsencrypt/letsencrypt.log
+Account registered.
+Requesting a certificate for 34.142.155.78.sslip.io
+
+Successfully received certificate.
+Certificate is saved at: /etc/letsencrypt/live/34.142.155.78.sslip.io/fullchain.pem
+Key is saved at:         /etc/letsencrypt/live/34.142.155.78.sslip.io/privkey.pem
+This certificate expires on 2027-03-22.
+These files will be updated when the certificate renews.
+NEXT STEPS:
+- The certificate will need to be renewed before it expires. Certbot can automatically renew the certificate in the background, but you may need to take steps to enable that functionality. See https://certbot.org/renewal-setup for instructions.
+
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+Help support the development of Certbot:
+https://eff.org/support-certbot
+
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+== Render, validate, and start edge Envoy ==
+Warning: Permanently added '34.142.155.78' (ED25519) to the list of known hosts.
+Warning: Permanently added '34.142.155.78' (ED25519) to the list of known hosts.
+shortener-edge Up 2 seconds
+
+== Wait for public HTTPS health ==
+
+GCP is up. Public URL: https://34.142.155.78.sslip.io
+Admin login and password: /c/Users/Dev/.config/shortener-gcp/admin.txt
+Tear down when done: bash infra/gcp/down.sh

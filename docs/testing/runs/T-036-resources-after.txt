@@ -1,0 +1,7 @@
+﻿Final GCP check after T-036 down.sh
+instances:
+addresses:
+disks:
+https:
+curl: (28) Connection timed out after 5009 milliseconds
+HTTP 000
