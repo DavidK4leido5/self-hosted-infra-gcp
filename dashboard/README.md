@@ -210,7 +210,7 @@ content on GitHub Pages.
 
 The workflow at `.github/workflows/dashboard-pages.yml` builds the app in
 `dashboard/` and deploys `dashboard/dist` with GitHub Pages. It runs on pushes to
-`master` that touch `dashboard/**` or the workflow file, and on manual
+`main` that touch `dashboard/**` or the workflow file, and on manual
 `workflow_dispatch` runs.
 
 One-time repository setup:
@@ -222,7 +222,7 @@ One-time repository setup:
    - `API_URL`: full URL of a snapshot endpoint.
    - `DATA_SOURCE`: `api` or `mock`. Leave it blank to use the API when
      `API_URL` is set, or the mock otherwise.
-3. Push to `master`, or run the workflow manually.
+3. Push to `main`, or run the workflow manually.
 
 The workflow sets `VITE_BASE_PATH` to /<repository-name>/ so assets resolve under
 the project Pages URL. The deployed site is
