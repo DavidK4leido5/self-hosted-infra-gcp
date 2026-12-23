@@ -1,3 +1,5 @@
+export type ServiceName = "gateway" | "auth" | "links";
+
 export type VmState =
   | "provisioning"
   | "booting"
@@ -5,6 +7,8 @@ export type VmState =
   | "unhealthy"
   | "draining"
   | "terminating";
+
+export type VmDrainReason = "scale-down" | "self-heal";
 
 export interface VmSpecs {
   instanceType: string;
@@ -16,6 +20,7 @@ export interface VmSpecs {
 export interface Vm {
   id: string;
   name: string;
+  service: ServiceName;
   slot: number;
   state: VmState;
   cpuPercent: number;
@@ -26,11 +31,13 @@ export interface Vm {
   zone: string;
   specs: VmSpecs;
   startedAt: number;
+  reason?: VmDrainReason;
 }
 
 export interface VmSample {
   vmId: string;
   name: string;
+  service: ServiceName;
   slot: number;
   cpuPercent: number;
   memoryPercent: number;
@@ -38,17 +45,36 @@ export interface VmSample {
   latencyMs: number;
 }
 
+export interface PoolState {
+  service: ServiceName;
+  minVms: number;
+  maxVms: number;
+  desiredVms: number;
+  cpuPercent: number;
+  targetCpuPercent: number;
+  scaleDownCpuPercent: number;
+  requestsPerSec: number;
+}
+
+export interface PoolHistoryPoint {
+  service: ServiceName;
+  runningVms: number;
+  healthyVms: number;
+  desiredVms: number;
+  cpuPercent: number;
+  memoryPercent: number;
+  networkMbps: number;
+  latencyMs: number;
+  requestsPerSec: number;
+}
+
 export interface HistoryPoint {
   timestamp: number;
-  runningVms: number;
-  targetVms: number;
   requestsPerSec: number;
   p95LatencyMs: number;
   errorRatePercent: number;
-  avgCpuPercent: number;
-  avgMemoryPercent: number;
-  avgLatencyMs: number;
-  avgNetworkMbps: number;
+  peakPoolCpuPercent: number;
+  pools: PoolHistoryPoint[];
   vms: VmSample[];
 }
 
@@ -56,17 +82,11 @@ export interface GlobalMetrics {
   requestsPerSec: number;
   p95LatencyMs: number;
   errorRatePercent: number;
+  peakPoolCpuPercent: number;
   avgCpuPercent: number;
   avgMemoryPercent: number;
   avgLatencyMs: number;
   avgNetworkMbps: number;
-}
-
-export interface ScalingState {
-  minVms: number;
-  maxVms: number;
-  targetCpuPercent: number;
-  desiredVms: number;
 }
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
@@ -81,23 +101,25 @@ export interface LogEntry {
   fields: Record<string, unknown>;
 }
 
-export type ScalingEventAction = "scale-up" | "scale-down" | "replace";
+export type ScalingEventAction = "scale-up" | "scale-down" | "self-heal";
 
 export interface ScalingEvent {
   id: string;
   timestamp: number;
+  service: ServiceName;
   action: ScalingEventAction;
   reason: string;
   durationSec: number;
   vmName?: string;
+  replacement?: string;
   fromVms?: number;
   toVms?: number;
 }
 
 export interface DashboardSnapshot {
   timestamp: number;
+  pools: PoolState[];
   vms: Vm[];
-  scaling: ScalingState;
   metrics: GlobalMetrics;
   history: HistoryPoint[];
   events: ScalingEvent[];
@@ -125,4 +147,4 @@ export interface DashboardSource {
   connect: (listener: DashboardSourceListener) => () => void;
 }
 
-export type SystemPhase = "healthy" | "scaling" | "degraded" | "critical" | "empty";
+export type SystemPhase = "healthy" | "scaling" | "self-healing" | "critical" | "empty";

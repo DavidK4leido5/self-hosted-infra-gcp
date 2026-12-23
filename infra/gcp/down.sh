@@ -26,9 +26,9 @@ if [ ! -d .terraform ]; then
   terraform init -input=false -no-color >/dev/null
 fi
 
-ZONE="$(terraform output -raw zone 2>/dev/null || true)"
+ZONE="$(terraform output -raw zone 2>/dev/null | tr -d '\r' || true)"
 ZONE="${ZONE:-$DEFAULT_ZONE}"
-MANAGER_IP="$(terraform output -raw manager_ip 2>/dev/null || true)"
+MANAGER_IP="$(terraform output -raw manager_ip 2>/dev/null | tr -d '\r' || true)"
 
 # Stop the controller first so it cannot recreate workers while we tear down.
 if [ -n "$MANAGER_IP" ] && [ -f "$SSH_KEY" ]; then
@@ -47,15 +47,16 @@ fi
 # shortener-<pool>-<suffix> name pattern in case labels are missing.
 WORKERS="$TMP/workers.txt"
 : > "$WORKERS"
-if ! gcloud compute instances list --zones="$ZONE" --filter='labels.shortener-managed=true' --format='value(name)' > "$WORKERS" 2>/dev/null; then
+if ! gcloud compute instances list --zones="$ZONE" --filter='labels.shortener-managed=true' --format='value(name)' 2>/dev/null | tr -d '\r' > "$WORKERS"; then
   echo "warning: could not list labelled worker VMs" >&2
   : > "$WORKERS"
 fi
-gcloud compute instances list --zones="$ZONE" --format='value(name)' 2>/dev/null | awk '$1 ~ /^shortener-(gateway|auth|links)-/ {print $1}' >> "$WORKERS" || true
+gcloud compute instances list --zones="$ZONE" --format='value(name)' 2>/dev/null | tr -d '\r' | awk '$1 ~ /^shortener-(gateway|auth|links)-/ {print $1}' >> "$WORKERS" || true
 sort -u -o "$WORKERS" "$WORKERS"
 
 WORKER_COUNT=0
 while IFS= read -r name; do
+  name="$(printf '%s' "$name" | tr -d '\r')"
   [ -n "$name" ] || continue
   WORKER_COUNT=$((WORKER_COUNT + 1))
   echo "Deleting controller-created worker $name (zone $ZONE)..."

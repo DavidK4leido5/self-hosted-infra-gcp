@@ -7,7 +7,7 @@ import { THEMES, THEME_STORAGE_KEY, readStoredTheme, themeCssVars, type Theme } 
 import type { ChartContext } from "./charts/chartSupport";
 import { TopBar } from "./components/TopBar";
 import { StatusBand } from "./components/StatusBand";
-import { FleetRail } from "./components/FleetRail";
+import { ServicePools } from "./components/ServicePools";
 import { ArchitecturePanel } from "./components/ArchitecturePanel";
 import { ScalingPanel } from "./components/ScalingPanel";
 import { MetricsPanel } from "./components/MetricsPanel";
@@ -158,24 +158,20 @@ export default function App() {
         ) : null}
         <div className={"data-shell " + (data.status === "live" ? "" : "is-not-live")}>
           <StatusBand snapshot={snapshot} summary={summary} />
-          <FleetRail
+          <ServicePools
+            pools={summary.pools}
             vms={presence.displayVms}
             enteringIds={presence.enteringIds}
             leavingIds={presence.leavingIds}
-            maxVms={snapshot.scaling.maxVms}
             selectedVmId={selectedVmId}
             onSelectVm={handleSelectVm}
             onClearSelection={clearVmFilter}
             snapshotTimestamp={snapshot.timestamp}
-            thresholdCpu={snapshot.scaling.targetCpuPercent}
           />
           <div className="main-grid row-one">
             <ArchitecturePanel
-              vms={presence.displayVms}
-              enteringIds={presence.enteringIds}
-              leavingIds={presence.leavingIds}
+              summaries={summary.pools}
               rps={snapshot.metrics.requestsPerSec}
-              onSelectVm={handleSelectVm}
             />
             <ScalingPanel
               ctx={chartCtx}
@@ -207,9 +203,9 @@ export default function App() {
         </div>
         <footer className="page-footer hide-present">
           <span>
-            {source.kind === "mock" ? "Mock data: scripted 3-minute story" : "Snapshot API source"} · All times local
+            {source.kind === "mock" ? "Mock data: scripted 3-minute pool story" : "Snapshot API source"} · All times local
           </span>
-          <span>F presentation · Esc closes detail · Click a VM to inspect</span>
+          <span>F presentation · Esc closes detail · Click a worker to inspect</span>
         </footer>
       </div>
     );

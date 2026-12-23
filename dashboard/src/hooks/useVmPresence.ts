@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { SERVICE_ORDER } from "../data/services";
 import type { Vm } from "../data/types";
 
 const PRESENCE_MS = 400;
@@ -64,7 +65,7 @@ export function useVmPresence(activeVms: Vm[] | null): VmPresence {
   const activeIds = new Set(active.map((vm) => vm.id));
   const leavingVisible = leaving.filter((vm) => !activeIds.has(vm.id));
   return {
-    displayVms: [...active, ...leavingVisible].sort((a, b) => a.slot - b.slot),
+    displayVms: [...active, ...leavingVisible].sort((a, b) => SERVICE_ORDER.indexOf(a.service) - SERVICE_ORDER.indexOf(b.service) || a.slot - b.slot),
     enteringIds: entering,
     leavingIds: new Set(leavingVisible.map((vm) => vm.id)),
   };

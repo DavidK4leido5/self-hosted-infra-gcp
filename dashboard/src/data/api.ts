@@ -12,8 +12,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function isDashboardSnapshot(value: unknown): value is DashboardSnapshot {
   if (!isRecord(value)) return false;
   if (typeof value.timestamp !== "number") return false;
-  if (!Array.isArray(value.vms) || !Array.isArray(value.history) || !Array.isArray(value.events)) return false;
-  if (!Array.isArray(value.logs) || !isRecord(value.metrics) || !isRecord(value.scaling)) return false;
+  if (!Array.isArray(value.pools) || !Array.isArray(value.vms) || !Array.isArray(value.history) || !Array.isArray(value.events)) return false;
+  if (!Array.isArray(value.logs) || !isRecord(value.metrics)) return false;
+  if (!value.pools.every((pool) => isRecord(pool) && typeof pool.service === "string" && typeof pool.maxVms === "number")) return false;
   return true;
 }
 

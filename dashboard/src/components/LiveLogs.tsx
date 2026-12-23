@@ -146,13 +146,13 @@ export function LiveLogs({
 
       <div className="logs-controls">
         <label className="select-wrap">
-          <span className="sr-only">Filter logs by VM</span>
+          <span className="sr-only">Filter logs by worker</span>
           <select
             className="log-select"
             value={selectedVmId ?? ""}
             onChange={(event) => onVmFilterChange(event.target.value === "" ? null : event.target.value)}
           >
-            <option value="">All VMs</option>
+            <option value="">All workers</option>
             {vms.map((vm) => (
               <option key={vm.id} value={vm.id}>{vm.name}</option>
             ))}
@@ -181,7 +181,7 @@ export function LiveLogs({
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search logs"
+            placeholder="Search logs or sources"
             autoComplete="off"
             spellCheck={false}
           />
@@ -202,7 +202,7 @@ export function LiveLogs({
 
       <div className="log-header" aria-hidden="true">
         <span className="log-col-time">Time</span>
-        <span className="log-col-vm">VM</span>
+        <span className="log-col-vm">Source</span>
         <span className="log-col-level">Level</span>
         <span className="log-col-message">Message</span>
         <span className="log-col-chevron" />

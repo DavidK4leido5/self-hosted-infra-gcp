@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { EChartsCoreOption } from "echarts/core";
 import { X } from "lucide-react";
 import type { DashboardSnapshot, HistoryPoint, LogEntry, Vm } from "../data/types";
+import { CPU_SCALE_DOWN_PERCENT, CPU_TARGET_PERCENT, SERVICE_META } from "../data/services";
 import {
   makeGrid,
   makeMarkLine,
@@ -9,7 +10,7 @@ import {
   makeTooltip,
   makeXAxis,
   makeYAxis,
-  slotColor,
+  poolColor,
   type ChartContext,
 } from "../charts/chartSupport";
 import { EChart } from "../charts/EChart";
@@ -40,19 +41,16 @@ function collectVmSeries(points: HistoryPoint[], vmId: string): VmSeriesData | n
 
 function buildUtilOption(
   ctx: ChartContext,
-  snapshot: DashboardSnapshot,
-  vm: Vm,
+  vmColor: string,
+  target: number,
+  scaleDown: number,
   data: VmSeriesData,
 ): EChartsCoreOption {
   const { tokens } = ctx;
-  const vmColor = slotColor(tokens, vm.slot);
-  const threshold = makeThresholdItem(
-    ctx,
-    snapshot.scaling.targetCpuPercent,
-    "target " + snapshot.scaling.targetCpuPercent + "%",
-    tokens.warning,
-    "insideEndTop",
-  );
+  const thresholds = [
+    makeThresholdItem(ctx, target, "target " + target + "%", tokens.warning, "insideEndTop"),
+    makeThresholdItem(ctx, scaleDown, "scale-in " + scaleDown + "%", tokens.muted, "insideEndBottom"),
+  ];
   return {
     animation: false,
     backgroundColor: "transparent",
@@ -70,7 +68,7 @@ function buildUtilOption(
         itemStyle: { color: vmColor },
         emphasis: { scale: false },
         data: data.cpu,
-        markLine: makeMarkLine(ctx, [threshold]),
+        markLine: makeMarkLine(ctx, thresholds),
       },
       {
         name: "Memory",
@@ -88,7 +86,7 @@ function buildUtilOption(
 
 function buildSingleOption(
   ctx: ChartContext,
-  vm: Vm,
+  vmColor: string,
   data: Array<[number, number | null]>,
   name: string,
   unit: string,
@@ -96,7 +94,6 @@ function buildSingleOption(
   interval?: number,
   axisFormatter?: (value: number) => string,
 ): EChartsCoreOption {
-  const vmColor = slotColor(ctx.tokens, vm.slot);
   return {
     animation: false,
     backgroundColor: "transparent",
@@ -141,6 +138,12 @@ export function VmDrawer({ vm, snapshot, points, ctx, logs, onClose, presentatio
   const rangeLabel = ctx.rangeSeconds === 60 ? "last minute" : ctx.rangeSeconds === 180 ? "last 3 minutes" : "last 5 minutes";
   const data = collectVmSeries(points, vm.id);
   const vmLogs = logs.filter((log) => log.vmId === vm.id).slice(-12);
+  const pool = snapshot.pools.find((item) => item.service === vm.service);
+  const target = pool?.targetCpuPercent ?? CPU_TARGET_PERCENT;
+  const scaleDown = pool?.scaleDownCpuPercent ?? CPU_SCALE_DOWN_PERCENT;
+  const vmColor = poolColor(ctx.tokens, vm.service);
+  const serviceLabel = SERVICE_META[vm.service].label;
+  const poolLimit = pool ? pool.minVms + "–" + pool.maxVms + " workers" : "controller-managed";
 
   useEffect(() => {
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -195,7 +198,7 @@ export function VmDrawer({ vm, snapshot, points, ctx, logs, onClose, presentatio
       >
         <header className="drawer-head">
           <div className="drawer-title-group">
-            <p className="eyebrow">VM detail</p>
+            <p className="eyebrow">Worker detail</p>
             <div className="drawer-title-row">
               <h2 id="vm-drawer-title">{vm.name}</h2>
               <span className={"drawer-state tone-" + tone}>
@@ -203,34 +206,40 @@ export function VmDrawer({ vm, snapshot, points, ctx, logs, onClose, presentatio
                 {meta.label}
               </span>
             </div>
+            <p className="drawer-subtitle">
+              <span className="drawer-pool-dot" style={{ backgroundColor: vmColor }} aria-hidden="true" />
+              {serviceLabel} pool · {vm.specs.instanceType} worker · {poolLimit}
+            </p>
           </div>
-          <button ref={closeRef} type="button" className="icon-button" onClick={onClose} aria-label="Close VM details" title="Close (Esc)">
+          <button ref={closeRef} type="button" className="icon-button" onClick={onClose} aria-label="Close worker details" title="Close (Esc)">
             <X size={18} aria-hidden="true" />
           </button>
         </header>
 
         <div className="drawer-body">
-          <section className="drawer-section" aria-label="Instance specs">
+          <section className="drawer-section" aria-label="Worker instance specs">
             <h3 className="drawer-section-title">Instance</h3>
             <dl className="spec-grid">
+              <div><dt>Service</dt><dd>{serviceLabel} pool</dd></div>
               <div><dt>Type</dt><dd>{vm.specs.instanceType}</dd></div>
               <div><dt>Zone</dt><dd>{vm.zone}</dd></div>
               <div><dt>Private IP</dt><dd>{vm.ipAddress}</dd></div>
-              <div><dt>Slot</dt><dd>{vm.slot + 1}</dd></div>
-              <div><dt>vCPU</dt><dd>{vm.specs.vcpu}</dd></div>
+              <div><dt>vCPU</dt><dd>{vm.specs.vcpu} shared</dd></div>
               <div><dt>Memory</dt><dd>{vm.specs.memoryGb} GB</dd></div>
               <div><dt>Disk</dt><dd>{vm.specs.diskGb} GB</dd></div>
               <div><dt>Uptime</dt><dd>{formatUptime(uptime)}</dd></div>
             </dl>
+            <p className="drawer-source-note">Controller-managed GCE worker · CPU and memory come from Prometheus scraping this VM's /metrics.</p>
           </section>
 
-          <section className="drawer-section" aria-label="VM charts">
+          <section className="drawer-section" aria-label="Worker charts">
             <div className="drawer-section-head">
               <h3 className="drawer-section-title">Trends <span className="drawer-section-note">({rangeLabel})</span></h3>
               <div className="chart-legend">
-                <span className="legend-item"><span className="legend-swatch" style={{ backgroundColor: slotColor(ctx.tokens, vm.slot) }} aria-hidden="true" />{vm.name}</span>
+                <span className="legend-item"><span className="legend-swatch" style={{ backgroundColor: vmColor }} aria-hidden="true" />{vm.name}</span>
                 <span className="legend-item"><span className="legend-swatch legend-dashed-text" aria-hidden="true" />Memory</span>
-                <span className="legend-item"><span className="legend-swatch legend-dashed-warning" aria-hidden="true" />Target</span>
+                <span className="legend-item"><span className="legend-swatch legend-dashed-warning" aria-hidden="true" />Target {target}%</span>
+                <span className="legend-item"><span className="legend-swatch legend-dashed-muted" aria-hidden="true" />Scale-in {scaleDown}%</span>
               </div>
             </div>
 
@@ -238,9 +247,9 @@ export function VmDrawer({ vm, snapshot, points, ctx, logs, onClose, presentatio
               <div className="chart-head"><h4 className="chart-title">CPU and memory (%)</h4></div>
               {data ? (
                 <EChart
-                  option={buildUtilOption(ctx, snapshot, vm, data)}
+                  option={buildUtilOption(ctx, vmColor, target, scaleDown, data)}
                   height={168}
-                  ariaLabel={vm.name + " CPU and memory percentages over the " + rangeLabel + ", with the CPU scaling target."}
+                  ariaLabel={vm.name + " CPU and memory percentages over the " + rangeLabel + ", with the " + target + " percent CPU target and " + scaleDown + " percent scale-in threshold."}
                 />
               ) : (
                 <div className="chart-empty" style={{ height: "168px" }}>No CPU or memory samples for {vm.name} in this window.</div>
@@ -251,7 +260,7 @@ export function VmDrawer({ vm, snapshot, points, ctx, logs, onClose, presentatio
               <div className="chart-head"><h4 className="chart-title">Latency (ms)</h4></div>
               {data ? (
                 <EChart
-                  option={buildSingleOption(ctx, vm, data.latency, vm.name + " p95", "ms", (value) => formatInteger(Math.round(value)) + " ms")}
+                  option={buildSingleOption(ctx, vmColor, data.latency, vm.name + " latency", "ms", (value) => formatInteger(Math.round(value)) + " ms")}
                   height={142}
                   ariaLabel={vm.name + " latency in milliseconds over the " + rangeLabel + "."}
                 />
@@ -264,7 +273,7 @@ export function VmDrawer({ vm, snapshot, points, ctx, logs, onClose, presentatio
               <div className="chart-head"><h4 className="chart-title">Network (Mbps)</h4></div>
               {data ? (
                 <EChart
-                  option={buildSingleOption(ctx, vm, data.network, vm.name + " network", "Mbps", (value) => formatDecimal(value, 2) + " Mbps", undefined, (value) => formatDecimal(value, 1))}
+                  option={buildSingleOption(ctx, vmColor, data.network, vm.name + " network", "Mbps", (value) => formatDecimal(value, 2) + " Mbps", undefined, (value) => formatDecimal(value, 1))}
                   height={142}
                   ariaLabel={vm.name + " network throughput in megabits per second over the " + rangeLabel + "."}
                 />
@@ -274,7 +283,7 @@ export function VmDrawer({ vm, snapshot, points, ctx, logs, onClose, presentatio
             </div>
           </section>
 
-          <section className="drawer-section" aria-label="VM logs">
+          <section className="drawer-section" aria-label="Worker logs">
             <div className="drawer-section-head">
               <h3 className="drawer-section-title">Logs <span className="drawer-section-note">(latest {vmLogs.length})</span></h3>
             </div>
@@ -290,7 +299,7 @@ export function VmDrawer({ vm, snapshot, points, ctx, logs, onClose, presentatio
                 ))}
               </div>
             ) : (
-              <p className="drawer-empty">No log entries for this VM yet.</p>
+              <p className="drawer-empty">No log entries for this worker yet.</p>
             )}
           </section>
         </div>

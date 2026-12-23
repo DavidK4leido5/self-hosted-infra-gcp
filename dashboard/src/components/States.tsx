@@ -5,14 +5,14 @@ import type { EffectiveStatus } from "../data/types";
 import { formatAge } from "../lib/utils";
 
 export function LoadingDashboard() {
-  const slots = Array.from({ length: 6 }, (_, index) => index);
+  const lanes = [{ service: "gateway", max: 4 }, { service: "auth", max: 3 }, { service: "links", max: 4 }];
   return (
     <div className="page-shell" aria-busy="true">
       <p className="sr-only" role="status">Loading dashboard data.</p>
       <section className="status-band loading-band" aria-label="Loading status">
         <div className="status-main">
           <div className="count-block">
-            <p className="eyebrow">Running VMs</p>
+            <p className="eyebrow">Worker VMs</p>
             <div className="skeleton sk-count" aria-hidden="true" />
           </div>
           <div className="status-copy">
@@ -22,7 +22,7 @@ export function LoadingDashboard() {
           </div>
         </div>
         <div className="headline-metrics" aria-hidden="true">
-          {[0, 1, 2].map((item) => (
+          {[0, 1, 2, 3].map((item) => (
             <div className="headline-metric" key={item}>
               <div className="skeleton sk-label" />
               <div className="skeleton sk-value" />
@@ -32,20 +32,32 @@ export function LoadingDashboard() {
         </div>
       </section>
 
-      <section className="fleet-band" aria-label="Loading fleet slots">
+      <section className="fleet-band pools-band" aria-label="Loading service pools">
         <div className="section-head">
           <div>
-            <p className="eyebrow">Fleet rail</p>
-            <h2>Live slots</h2>
+            <p className="eyebrow">Worker pools</p>
+            <h2>Service pools</h2>
           </div>
-          <span className="section-hint">Waiting for the first fleet snapshot.</span>
+          <span className="section-hint">Waiting for the first pool snapshot.</span>
         </div>
-        <div className="fleet-grid" style={{ "--fleet-max": 6 } as CSSProperties}>
-          {slots.map((slot) => (
-            <div key={slot} className="fleet-slot fleet-slot-empty fleet-slot-loading" aria-hidden="true">
-              <div className="skeleton sk-slot-line" />
-              <div className="skeleton sk-slot-bar" />
-              <div className="skeleton sk-slot-bar" />
+        <div className="pools-list">
+          {lanes.map((lane) => (
+            <div className="pool-lane" key={lane.service} data-service={lane.service}>
+              <div className="pool-head">
+                <div className="skeleton sk-pool-title" />
+                <div className="skeleton sk-pool-line" />
+                <div className="skeleton sk-pool-meter" />
+                <div className="skeleton sk-pool-line sk-pool-line-short" />
+              </div>
+              <div className="pool-slots" style={{ "--pool-max": lane.max } as CSSProperties}>
+                {Array.from({ length: Math.min(2, lane.max) }, (_, slot) => (
+                  <div key={slot} className="fleet-slot fleet-slot-empty fleet-slot-loading" aria-hidden="true">
+                    <div className="skeleton sk-slot-line" />
+                    <div className="skeleton sk-slot-bar" />
+                    <div className="skeleton sk-slot-bar" />
+                  </div>
+                ))}
+              </div>
             </div>
           ))}
         </div>

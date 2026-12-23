@@ -1,4 +1,5 @@
-import type { HistoryPoint, ScalingEvent, Vm } from "../data/types";
+import type { ScalingEvent, ServiceName } from "../data/types";
+import { POOL_SERIES_INDEX } from "../data/services";
 import { eventActionLabel } from "../data/selectors";
 import type { ThemeTokens } from "../theme";
 import { formatClock } from "../lib/utils";
@@ -14,41 +15,12 @@ export interface ChartContext {
   focusEvent: ScalingEvent | null;
 }
 
-export interface VmMeta {
-  vmId: string;
-  name: string;
-  slot: number;
-  color: string;
+export function poolColor(tokens: ThemeTokens, service: ServiceName): string {
+  return tokens.series[POOL_SERIES_INDEX[service] % tokens.series.length];
 }
 
 export function chartFont(presentation: boolean): number {
   return presentation ? 14 : 12;
-}
-
-export function slotColor(tokens: ThemeTokens, slot: number): string {
-  return tokens.series[slot % tokens.series.length];
-}
-
-export function collectVmMeta(points: HistoryPoint[], activeVms: Vm[], tokens: ThemeTokens): VmMeta[] {
-  const meta = new Map<string, VmMeta>();
-  for (const point of points) {
-    for (const sample of point.vms) {
-      if (!meta.has(sample.vmId)) {
-        meta.set(sample.vmId, {
-          vmId: sample.vmId,
-          name: sample.name,
-          slot: sample.slot,
-          color: slotColor(tokens, sample.slot),
-        });
-      }
-    }
-  }
-  for (const vm of activeVms) {
-    if (!meta.has(vm.id)) {
-      meta.set(vm.id, { vmId: vm.id, name: vm.name, slot: vm.slot, color: slotColor(tokens, vm.slot) });
-    }
-  }
-  return [...meta.values()].sort((a, b) => a.slot - b.slot);
 }
 
 export function escapeHtml(value: string): string {

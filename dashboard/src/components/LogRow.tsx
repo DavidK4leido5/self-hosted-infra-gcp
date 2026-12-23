@@ -8,7 +8,8 @@ export function logToJson(log: LogEntry): string {
     {
       id: log.id,
       timestamp: new Date(log.timestamp).toISOString(),
-      vm: log.vmName,
+      source: log.vmName,
+      ...(log.vmId ? { worker: log.vmId } : {}),
       level: log.level,
       message: log.message,
       ...log.fields,

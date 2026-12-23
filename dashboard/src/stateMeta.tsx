@@ -3,11 +3,14 @@ import {
   ArrowDownToLine,
   CircleCheck,
   CircleX,
+  Link2,
   LoaderCircle,
+  Network,
   Power,
+  ShieldCheck,
   TriangleAlert,
 } from "lucide-react";
-import type { EffectiveStatus, SystemPhase, VmState } from "./data/types";
+import type { EffectiveStatus, ServiceName, SystemPhase, VmState } from "./data/types";
 
 export type ToneName = "healthy" | "scaling" | "warning" | "critical" | "muted";
 
@@ -44,10 +47,16 @@ export const VM_STATE_ORDER: VmState[] = [
   "terminating",
 ];
 
+export const SERVICE_ICONS: Record<ServiceName, LucideIcon> = {
+  gateway: Network,
+  auth: ShieldCheck,
+  links: Link2,
+};
+
 export const PHASE_META: Record<SystemPhase, { label: string; tone: ToneName }> = {
   healthy: { label: "Healthy", tone: "healthy" },
   scaling: { label: "Scaling", tone: "scaling" },
-  degraded: { label: "Degraded", tone: "warning" },
+  "self-healing": { label: "Self-healing", tone: "warning" },
   critical: { label: "Critical", tone: "critical" },
   empty: { label: "Empty", tone: "muted" },
 };

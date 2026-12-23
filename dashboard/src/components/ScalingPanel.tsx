@@ -1,15 +1,17 @@
+import type { CSSProperties } from "react";
 import type { EChartsCoreOption } from "echarts/core";
 import { ArrowDown, ArrowUp, RefreshCw } from "lucide-react";
-import type { DashboardSnapshot, HistoryPoint, ScalingEvent } from "../data/types";
-import { eventActionLabel } from "../data/selectors";
+import type { DashboardSnapshot, HistoryPoint, ScalingEvent, ServiceName } from "../data/types";
+import { eventActionLabel, findVmIdentity } from "../data/selectors";
+import { CPU_SCALE_DOWN_PERCENT, CPU_TARGET_PERCENT, SERVICE_META, SERVICE_ORDER } from "../data/services";
 import {
-  collectVmMeta,
   makeGrid,
   makeMarkLine,
   makeThresholdItem,
   makeTooltip,
   makeXAxis,
   makeYAxis,
+  poolColor,
   type ChartContext,
 } from "../charts/chartSupport";
 import { EChart } from "../charts/EChart";
@@ -20,88 +22,81 @@ const CHART_HEIGHT = 128;
 const ACTION_ICON = {
   "scale-up": ArrowUp,
   "scale-down": ArrowDown,
-  replace: RefreshCw,
+  "self-heal": RefreshCw,
 } as const;
 
 const ACTION_TONE = {
   "scale-up": "scaling",
   "scale-down": "muted",
-  replace: "warning",
+  "self-heal": "warning",
 } as const;
 
-function buildScalingOption(ctx: ChartContext, points: HistoryPoint[], snapshot: DashboardSnapshot): EChartsCoreOption {
-  const { tokens, scaling } = { tokens: ctx.tokens, scaling: snapshot.scaling };
-  const bounds = [
-    makeThresholdItem(ctx, scaling.minVms, "min " + scaling.minVms, tokens.muted, "insideEndBottom"),
-    makeThresholdItem(ctx, scaling.maxVms, "max " + scaling.maxVms, tokens.muted, "insideEndTop"),
-  ];
-  return {
-    animation: false,
-    backgroundColor: "transparent",
-    grid: makeGrid({ left: 48, right: 18, top: 22, bottom: 26 }),
-    tooltip: makeTooltip(ctx, (value) => formatInteger(value) + " VMs"),
-    xAxis: makeXAxis(ctx),
-    yAxis: makeYAxis(ctx, { unit: "VMs", min: 0, max: scaling.maxVms + 1, interval: 2 }),
-    series: [
-      {
-        name: "Running",
-        type: "line",
-        step: "end",
-        showSymbol: false,
-        connectNulls: true,
-        lineStyle: { width: 2, color: tokens.text },
-        itemStyle: { color: tokens.text },
-        emphasis: { scale: false },
-        data: points.map((point) => [point.timestamp, point.runningVms]),
-        markLine: makeMarkLine(ctx, bounds),
-      },
-      {
-        name: "Target",
-        type: "line",
-        step: "end",
-        showSymbol: false,
-        connectNulls: true,
-        lineStyle: { width: 1.5, color: tokens.scaling, type: [5, 4] },
-        itemStyle: { color: tokens.scaling },
-        emphasis: { scale: false },
-        data: points.map((point) => [point.timestamp, point.targetVms]),
-      },
-    ],
-  } as EChartsCoreOption;
-}
-
-interface CpuSeries {
+interface SelectedVm {
+  vmId: string;
   name: string;
-  color: string;
-  data: Array<[number, number | null]>;
+  service: ServiceName;
 }
 
-function buildCpuSeries(ctx: ChartContext, points: HistoryPoint[], snapshot: DashboardSnapshot, selectedVmId: string | null): CpuSeries | null {
+function cpuThresholds(ctx: ChartContext, target: number, scaleDown: number): Record<string, unknown>[] {
+  return [
+    makeThresholdItem(ctx, target, "target " + target + "%", ctx.tokens.warning, "insideEndTop"),
+    makeThresholdItem(ctx, scaleDown, "scale-in " + scaleDown + "%", ctx.tokens.muted, "insideEndBottom"),
+  ];
+}
+
+function buildCpuOption(
+  ctx: ChartContext,
+  points: HistoryPoint[],
+  selected: SelectedVm | null,
+  target: number,
+  scaleDown: number,
+): EChartsCoreOption | null {
   if (points.length === 0) return null;
-  if (selectedVmId) {
-    const meta = collectVmMeta(points, snapshot.vms, ctx.tokens).find((item) => item.vmId === selectedVmId);
+  const { tokens } = ctx;
+  const series: Record<string, unknown>[] = [];
+
+  if (selected) {
     const data = points.map((point) => {
-      const sample = point.vms.find((item) => item.vmId === selectedVmId);
+      const sample = point.vms.find((item) => item.vmId === selected.vmId);
       return [point.timestamp, sample ? sample.cpuPercent : null] as [number, number | null];
     });
     if (!data.some(([, value]) => value !== null)) return null;
-    return { name: meta?.name ?? selectedVmId, color: meta?.color ?? ctx.tokens.text, data };
+    const color = poolColor(tokens, selected.service);
+    series.push({
+      name: selected.name,
+      type: "line",
+      showSymbol: false,
+      connectNulls: false,
+      lineStyle: { width: 2, color },
+      itemStyle: { color },
+      emphasis: { scale: false },
+      data,
+    });
+  } else {
+    for (const service of SERVICE_ORDER) {
+      const data = points.map((point) => {
+        const pool = point.pools.find((item) => item.service === service);
+        return [point.timestamp, pool ? pool.cpuPercent : null] as [number, number | null];
+      });
+      if (!data.some(([, value]) => value !== null)) continue;
+      const color = poolColor(tokens, service);
+      series.push({
+        name: SERVICE_META[service].label,
+        type: "line",
+        showSymbol: false,
+        connectNulls: false,
+        lineStyle: { width: 1.8, color },
+        itemStyle: { color },
+        emphasis: { scale: false },
+        data,
+      });
+    }
+    if (series.length === 0) return null;
   }
-  return {
-    name: "Fleet average",
-    color: ctx.tokens.text,
-    data: points.map((point) => [point.timestamp, point.avgCpuPercent] as [number, number]),
-  };
-}
 
-function buildCpuOption(ctx: ChartContext, snapshot: DashboardSnapshot, series: CpuSeries): EChartsCoreOption {
-  const threshold = makeThresholdItem(
-    ctx,
-    snapshot.scaling.targetCpuPercent,
-    "target " + snapshot.scaling.targetCpuPercent + "%",
-    ctx.tokens.warning,
-    "insideEndTop",
-  );
+  const markLine = makeMarkLine(ctx, cpuThresholds(ctx, target, scaleDown));
+  if (markLine) series[0].markLine = markLine;
+
   return {
     animation: false,
     backgroundColor: "transparent",
@@ -109,20 +104,64 @@ function buildCpuOption(ctx: ChartContext, snapshot: DashboardSnapshot, series: 
     tooltip: makeTooltip(ctx, (value) => formatDecimal(value, 1) + "%"),
     xAxis: makeXAxis(ctx),
     yAxis: makeYAxis(ctx, { unit: "%", min: 0, max: 100, interval: 25 }),
-    series: [
-      {
-        name: series.name,
-        type: "line",
-        showSymbol: false,
-        connectNulls: false,
-        lineStyle: { width: 2, color: series.color },
-        itemStyle: { color: series.color },
-        emphasis: { scale: false },
-        data: series.data,
-        markLine: makeMarkLine(ctx, [threshold]),
-      },
-    ],
+    series,
   } as EChartsCoreOption;
+}
+
+function buildWorkersOption(
+  ctx: ChartContext,
+  points: HistoryPoint[],
+  snapshot: DashboardSnapshot,
+): EChartsCoreOption | null {
+  if (points.length === 0) return null;
+  const { tokens } = ctx;
+  const series: Record<string, unknown>[] = [];
+  for (const service of SERVICE_ORDER) {
+    const data = points.map((point) => {
+      const pool = point.pools.find((item) => item.service === service);
+      return [point.timestamp, pool ? pool.runningVms : null] as [number, number | null];
+    });
+    if (!data.some(([, value]) => value !== null)) continue;
+    const color = poolColor(tokens, service);
+    series.push({
+      name: SERVICE_META[service].label,
+      type: "line",
+      step: "end",
+      showSymbol: false,
+      connectNulls: false,
+      lineStyle: { width: 2, color },
+      itemStyle: { color },
+      emphasis: { scale: false },
+      data,
+    });
+  }
+  if (series.length === 0) return null;
+  const maxWorkers = Math.max(1, ...snapshot.pools.map((pool) => pool.maxVms));
+  const markLine = makeMarkLine(ctx, []);
+  if (markLine) series[0].markLine = markLine;
+
+  return {
+    animation: false,
+    backgroundColor: "transparent",
+    grid: makeGrid({ left: 48, right: 18, top: 22, bottom: 26 }),
+    tooltip: makeTooltip(ctx, (value) => formatInteger(value) + " workers"),
+    xAxis: makeXAxis(ctx),
+    yAxis: makeYAxis(ctx, { unit: "workers", min: 0, max: maxWorkers, interval: 1 }),
+    series,
+  } as EChartsCoreOption;
+}
+
+function PoolLegend({ ctx, services }: { ctx: ChartContext; services: readonly ServiceName[] }) {
+  return (
+    <>
+      {services.map((service) => (
+        <span className="legend-item" key={service}>
+          <span className="legend-swatch" style={{ backgroundColor: poolColor(ctx.tokens, service) }} aria-hidden="true" />
+          {SERVICE_META[service].label}
+        </span>
+      ))}
+    </>
+  );
 }
 
 export interface ScalingPanelProps {
@@ -144,73 +183,82 @@ export function ScalingPanel({
   onSelectEvent,
   selectedVmId,
 }: ScalingPanelProps) {
-  const scalingOption = points.length > 0 ? buildScalingOption(ctx, points, snapshot) : null;
-  const cpuSeries = buildCpuSeries(ctx, points, snapshot, selectedVmId);
-  const cpuOption = cpuSeries ? buildCpuOption(ctx, snapshot, cpuSeries) : null;
+  const identity = findVmIdentity(points, snapshot.vms, selectedVmId);
+  const selected: SelectedVm | null = selectedVmId && identity ? { vmId: selectedVmId, ...identity } : null;
+  const target = snapshot.pools[0]?.targetCpuPercent ?? CPU_TARGET_PERCENT;
+  const scaleDown = snapshot.pools[0]?.scaleDownCpuPercent ?? CPU_SCALE_DOWN_PERCENT;
+  const cpuOption = buildCpuOption(ctx, points, selected, target, scaleDown);
+  const workersOption = buildWorkersOption(ctx, points, snapshot);
   const orderedEvents = [...events].sort((a, b) => b.timestamp - a.timestamp);
   const rangeLabel = ctx.rangeSeconds === 60 ? "last minute" : ctx.rangeSeconds === 180 ? "last 3 minutes" : "last 5 minutes";
-  const selectedVmName = cpuSeries ? cpuSeries.name : null;
 
   return (
     <section className="panel scaling-panel" aria-labelledby="scaling-heading">
       <div className="panel-head">
         <div>
           <p className="eyebrow">Autoscaling</p>
-          <h2 id="scaling-heading">Scaling</h2>
+          <h2 id="scaling-heading">Pool scaling</h2>
         </div>
-        <p className="panel-note">Step lines · {rangeLabel}</p>
+        <p className="panel-note">Step lines · {rangeLabel} · up &gt;{target}% · down &lt;{scaleDown}%</p>
       </div>
 
       <div className="chart-block">
         <div className="chart-head">
-          <h3 className="chart-title">Running VMs vs target</h3>
+          <h3 className="chart-title">{selected ? selected.name + " CPU vs thresholds" : "Pool CPU vs thresholds"}</h3>
           <div className="chart-legend" aria-label="Legend">
-            <span className="legend-item"><span className="legend-swatch legend-solid-text" aria-hidden="true" />Running</span>
-            <span className="legend-item"><span className="legend-swatch legend-dashed-scaling" aria-hidden="true" />Target</span>
-            <span className="legend-item"><span className="legend-swatch legend-dashed-muted" aria-hidden="true" />Bounds</span>
-          </div>
-        </div>
-        {scalingOption ? (
-          <EChart
-            option={scalingOption}
-            height={CHART_HEIGHT}
-            ariaLabel={"Running VMs versus target over the " + rangeLabel + ". Current target " + snapshot.scaling.desiredVms + " VMs."}
-          />
-        ) : (
-          <div className="chart-empty" style={{ height: CHART_HEIGHT + "px" }}>No capacity samples in this window yet.</div>
-        )}
-      </div>
-
-      <div className="chart-block">
-        <div className="chart-head">
-          <h3 className="chart-title">{selectedVmName ? selectedVmName + " CPU vs threshold" : "Fleet CPU vs threshold"}</h3>
-          <div className="chart-legend" aria-label="Legend">
-            <span className="legend-item"><span className="legend-swatch legend-solid-text" aria-hidden="true" />{selectedVmId ? "VM CPU" : "Average"}</span>
-            <span className="legend-item"><span className="legend-swatch legend-dashed-warning" aria-hidden="true" />Target {snapshot.scaling.targetCpuPercent}%</span>
+            {selected ? (
+              <span className="legend-item">
+                <span className="legend-swatch" style={{ backgroundColor: poolColor(ctx.tokens, selected.service) }} aria-hidden="true" />
+                {SERVICE_META[selected.service].label}
+              </span>
+            ) : (
+              <PoolLegend ctx={ctx} services={SERVICE_ORDER} />
+            )}
+            <span className="legend-item"><span className="legend-swatch legend-dashed-warning" aria-hidden="true" />Target {target}%</span>
+            <span className="legend-item"><span className="legend-swatch legend-dashed-muted" aria-hidden="true" />Scale-in {scaleDown}%</span>
           </div>
         </div>
         {cpuOption ? (
           <EChart
             option={cpuOption}
             height={CHART_HEIGHT}
-            ariaLabel={(selectedVmName ? selectedVmName : "Fleet average") + " CPU compared with the " + snapshot.scaling.targetCpuPercent + " percent target over the " + rangeLabel + ", currently " + formatDecimal(snapshot.metrics.avgCpuPercent, 1) + " percent fleet average."}
+            ariaLabel={(selected ? selected.name : "Gateway, auth and links pools") + " CPU percent versus the " + target + " percent scale-up target and " + scaleDown + " percent scale-in threshold over the " + rangeLabel + "."}
           />
         ) : (
           <div className="chart-empty" style={{ height: CHART_HEIGHT + "px" }}>
-            {selectedVmId ? "No CPU samples for this VM in this window yet." : "No CPU samples in this window yet."}
+            {selected ? "No CPU samples for this worker in this window yet." : "No CPU samples in this window yet."}
           </div>
+        )}
+      </div>
+
+      <div className="chart-block">
+        <div className="chart-head">
+          <h3 className="chart-title">Running workers per pool</h3>
+          <div className="chart-legend" aria-label="Legend">
+            <PoolLegend ctx={ctx} services={SERVICE_ORDER} />
+          </div>
+        </div>
+        {workersOption ? (
+          <EChart
+            option={workersOption}
+            height={CHART_HEIGHT}
+            ariaLabel={"Running worker VMs per service pool over the " + rangeLabel + ": gateway, auth and links."}
+          />
+        ) : (
+          <div className="chart-empty" style={{ height: CHART_HEIGHT + "px" }}>No worker-count samples in this window yet.</div>
         )}
       </div>
 
       <div className="events-block">
         <div className="events-head">
-          <h3 className="chart-title">Events</h3>
-          <span className="events-hint">{orderedEvents.length > 0 ? "Select a row to mark that moment on every chart." : "Scaling actions will appear here."}</span>
+          <h3 className="chart-title">Pool events</h3>
+          <span className="events-hint">{orderedEvents.length > 0 ? "Select a row to mark that moment on every chart." : "Scaling and self-heal actions will appear here."}</span>
         </div>
         {orderedEvents.length > 0 ? (
           <div className="events-list">
             <div className="event-row event-header" aria-hidden="true">
               <span>Time</span>
+              <span>Pool</span>
               <span>Action</span>
               <span>Reason</span>
               <span>To healthy</span>
@@ -218,17 +266,22 @@ export function ScalingPanel({
             {orderedEvents.map((event) => {
               const Icon = ACTION_ICON[event.action];
               const tone = ACTION_TONE[event.action];
-              const selected = selectedEventId === event.id;
+              const selectedRow = selectedEventId === event.id;
+              const poolLabel = SERVICE_META[event.service].label;
               return (
                 <button
                   key={event.id}
                   type="button"
-                  className={"event-row event-button " + (selected ? "is-selected" : "")}
-                  aria-pressed={selected}
-                  aria-label={formatClock(event.timestamp) + ", " + eventActionLabel(event.action) + ", " + event.reason + ", " + event.durationSec + " seconds to healthy."}
-                  onClick={() => onSelectEvent(selected ? null : event.id)}
+                  className={"event-row event-button " + (selectedRow ? "is-selected" : "")}
+                  aria-pressed={selectedRow}
+                  aria-label={formatClock(event.timestamp) + ", " + poolLabel + " pool, " + eventActionLabel(event.action) + ", " + event.reason + ", " + event.durationSec + " seconds to healthy."}
+                  onClick={() => onSelectEvent(selectedRow ? null : event.id)}
                 >
                   <span className="event-time">{formatClock(event.timestamp)}</span>
+                  <span className="event-pool" style={{ "--pool-color": poolColor(ctx.tokens, event.service) } as CSSProperties}>
+                    <span className="event-pool-dot" aria-hidden="true" />
+                    <span>{poolLabel}</span>
+                  </span>
                   <span className={"event-action tone-" + tone}>
                     <Icon size={13} strokeWidth={1.9} aria-hidden="true" />
                     <span>{eventActionLabel(event.action)}</span>
@@ -240,7 +293,7 @@ export function ScalingPanel({
             })}
           </div>
         ) : (
-          <div className="events-empty">No scaling events in this window yet.</div>
+          <div className="events-empty">No pool events in this window yet.</div>
         )}
       </div>
     </section>

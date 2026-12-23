@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   Handle,
   Position,
@@ -15,87 +15,103 @@ import {
 } from "@xyflow/react";
 import type { LucideIcon } from "lucide-react";
 import { Boxes, Database, Users, Waypoints } from "lucide-react";
-import type { Vm, VmState } from "../data/types";
-import { formatInteger } from "../lib/utils";
-import { VM_STATE_META, VM_TONE, type ToneName } from "../stateMeta";
+import type { PoolSummary } from "../data/selectors";
+import { SERVICE_META } from "../data/services";
+import { SERVICE_ICONS } from "../stateMeta";
+import { formatDecimal, formatInteger } from "../lib/utils";
 
-type EndpointKind = "users" | "lb" | "db" | "cache";
+type EndpointKind = "visitors" | "lb" | "manager" | "database";
 
 interface EndpointData extends Record<string, unknown> {
   kind: EndpointKind;
   title: string;
-  detail: string;
+  lines: string[];
 }
 
 type EndpointFlowNode = Node<EndpointData, "endpoint">;
 
-interface VmNodeData extends Record<string, unknown> {
-  vm: Vm;
-  tone: ToneName;
+interface PoolNodeData extends Record<string, unknown> {
+  summary: PoolSummary;
 }
 
-type VmFlowNode = Node<VmNodeData, "vm">;
+type PoolFlowNode = Node<PoolNodeData, "pool">;
 
 interface FlowData extends Record<string, unknown> {
   color: string;
   active: boolean;
   speed: number;
   dashed: boolean;
-  failed: boolean;
+  control?: boolean;
 }
 
-type FleetFlowEdge = Edge<FlowData, "flow">;
+type InfrastructureEdge = Edge<FlowData, "flow">;
 
 const ENDPOINT_ICONS: Record<EndpointKind, LucideIcon> = {
-  users: Users,
+  visitors: Users,
   lb: Waypoints,
-  db: Database,
-  cache: Boxes,
+  manager: Boxes,
+  database: Database,
 };
 
 function EndpointNode({ data }: NodeProps<EndpointFlowNode>) {
   const Icon = ENDPOINT_ICONS[data.kind];
-  const hasTarget = data.kind !== "users";
-  const hasSource = data.kind === "users" || data.kind === "lb";
   return (
     <div className={"flow-node endpoint-node endpoint-" + data.kind}>
-      {hasTarget ? <Handle type="target" position={Position.Left} className="flow-handle" isConnectable={false} /> : null}
+      {data.kind === "lb" || data.kind === "database" ? (
+        <Handle type="target" id="in" position={Position.Left} className="flow-handle" isConnectable={false} />
+      ) : null}
+      {data.kind === "lb" ? (
+        <Handle type="target" id="xds" position={Position.Bottom} className="flow-handle" isConnectable={false} />
+      ) : null}
+      {data.kind === "manager" ? (
+        <Handle type="source" id="top" position={Position.Top} className="flow-handle" isConnectable={false} />
+      ) : null}
       <span className="flow-node-icon">
-        <Icon size={14} strokeWidth={1.8} aria-hidden="true" />
+        <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
       </span>
       <span className="flow-node-copy">
         <span className="flow-node-title">{data.title}</span>
-        <span className="flow-node-detail">{data.detail}</span>
+        {data.lines.map((line) => (
+          <span className="flow-node-detail" key={line}>{line}</span>
+        ))}
       </span>
-      {hasSource ? <Handle type="source" position={Position.Right} className="flow-handle" isConnectable={false} /> : null}
+      {data.kind === "visitors" || data.kind === "lb" ? (
+        <Handle type="source" id="out" position={Position.Right} className="flow-handle" isConnectable={false} />
+      ) : null}
+      {data.kind === "manager" ? (
+        <Handle type="source" id="control" position={Position.Right} className="flow-handle" isConnectable={false} />
+      ) : null}
     </div>
   );
 }
 
-function VmNode({ data }: NodeProps<VmFlowNode>) {
-  const vm = data.vm;
-  const meta = VM_STATE_META[vm.state];
-  const Icon = meta.Icon;
+function PoolNode({ data }: NodeProps<PoolFlowNode>) {
+  const pool = data.summary;
+  const Icon = SERVICE_ICONS[pool.service];
+  const hot = pool.pool.cpuPercent > pool.targetCpuPercent;
   return (
-    <div className={"flow-node vm-flow-node tone-" + data.tone}>
-      <Handle type="target" position={Position.Left} className="flow-handle" isConnectable={false} />
-      <div className="flow-vm-top">
-        <span className="flow-vm-name">{vm.name}</span>
-        <span className={"flow-vm-state tone-" + data.tone}>
-          <Icon size={12} strokeWidth={1.9} aria-hidden="true" />
-          <span>{meta.label}</span>
+    <div className="flow-node pool-flow-node" data-service={pool.service} data-phase={pool.phase}>
+      <Handle type="target" id="in" position={Position.Left} className="flow-handle" isConnectable={false} />
+      <Handle type="target" id="control" position={Position.Bottom} className="flow-handle" isConnectable={false} />
+      <Handle type="source" id="out" position={Position.Right} className="flow-handle" isConnectable={false} />
+      <div className="flow-pool-top">
+        <span className="flow-pool-icon">
+          <Icon size={14} strokeWidth={1.9} aria-hidden="true" />
+        </span>
+        <span className="flow-pool-title">{SERVICE_META[pool.service].title}</span>
+        <span className="flow-pool-count" aria-label={pool.runningCount + " of " + pool.maxVms + " workers"}>
+          {pool.runningCount}/{pool.maxVms}
         </span>
       </div>
-      <div className="flow-vm-bottom">
-        <span>CPU</span>
-        <span>{Math.round(vm.cpuPercent)}%</span>
+      <div className="flow-pool-stats">
+        <span className={hot ? "is-hot" : ""}>CPU {formatDecimal(pool.pool.cpuPercent, 1)}%</span>
+        <span>target {pool.targetCpuPercent}%</span>
       </div>
-      <Handle type="source" position={Position.Right} className="flow-handle" isConnectable={false} />
     </div>
   );
 }
 
-function FlowEdge({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data }: EdgeProps<FleetFlowEdge>) {
+function FlowEdge({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data }: EdgeProps<InfrastructureEdge>) {
   const [path] = getSmoothStepPath({
     sourceX,
     sourceY,
@@ -103,16 +119,17 @@ function FlowEdge({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPo
     targetX,
     targetY,
     targetPosition,
-    borderRadius: 14,
-    offset: 18,
+    borderRadius: 12,
+    offset: 16,
   });
   const edgeData: FlowData = data ?? {
-    color: "var(--flow)",
+    color: "var(--muted)",
     active: false,
     speed: 2,
     dashed: true,
-    failed: false,
+    control: true,
   };
+  const opacity = edgeData.control ? 0.78 : edgeData.active ? 0.85 : 0.7;
   return (
     <g className="flow-edge-group">
       <path
@@ -120,8 +137,8 @@ function FlowEdge({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPo
         className="flow-edge-base"
         style={{
           stroke: edgeData.color,
-          opacity: edgeData.active ? 0.8 : 0.58,
-          strokeDasharray: edgeData.active ? undefined : "3 5",
+          opacity,
+          strokeDasharray: edgeData.dashed ? "3 5" : undefined,
         }}
       />
       {edgeData.active ? (
@@ -135,174 +152,142 @@ function FlowEdge({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPo
   );
 }
 
-const nodeTypes: NodeTypes = { endpoint: EndpointNode, vm: VmNode };
+const nodeTypes: NodeTypes = { endpoint: EndpointNode, pool: PoolNode };
 const edgeTypes: EdgeTypes = { flow: FlowEdge };
 
-function linkTone(state: VmState, rps: number, speed: number): FlowData {
-  if (state === "healthy") {
-    return { color: "var(--flow)", active: rps > 0, speed, dashed: false, failed: false };
+function speedForRps(rps: number): number {
+  return Math.max(0.45, Math.min(2.6, 3 / (1 + rps / 80)));
+}
+
+function trafficLink(pool: PoolSummary, rps: number): FlowData {
+  const speed = speedForRps(rps);
+  if (pool.healthyCount > 0) {
+    return { color: "var(--flow)", active: rps > 0, speed, dashed: false };
   }
-  if (state === "unhealthy") {
-    return { color: "var(--critical)", active: false, speed, dashed: false, failed: true };
+  if (pool.vms.length === 0) {
+    return { color: "var(--muted)", active: false, speed, dashed: true };
   }
-  if (state === "draining") {
-    return { color: "var(--warning)", active: false, speed, dashed: true, failed: false };
-  }
-  if (state === "terminating") {
-    return { color: "var(--muted)", active: false, speed, dashed: true, failed: false };
-  }
-  return { color: "var(--flow)", active: false, speed, dashed: true, failed: false };
+  return { color: "var(--critical)", active: false, speed, dashed: false };
 }
 
 interface FlowCanvasProps {
-  vms: Vm[];
-  enteringIds: ReadonlySet<string>;
-  leavingIds: ReadonlySet<string>;
+  summaries: PoolSummary[];
   rps: number;
-  onSelectVm: (id: string) => void;
 }
 
-function FlowCanvas({ vms, enteringIds, leavingIds, rps, onSelectVm }: FlowCanvasProps) {
+function FlowCanvas({ summaries, rps }: FlowCanvasProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const { fitView } = useReactFlow();
-
-  const speed = Math.max(0.45, Math.min(2.6, 3 / (1 + rps / 80)));
-  const vmCount = vms.length;
-  const vmHeight = 44;
-  const vmGap = 14;
-  const stackHeight = vmCount > 0 ? vmCount * vmHeight + (vmCount - 1) * vmGap : 0;
-  const centerY = stackHeight / 2;
+  const byService = useMemo(() => new Map(summaries.map((summary) => [summary.service, summary])), [summaries]);
+  const gateway = byService.get("gateway");
+  const auth = byService.get("auth");
+  const links = byService.get("links");
 
   const nodes = useMemo(() => {
-    const endpointNodes: Array<EndpointFlowNode | VmFlowNode> = [
-      {
-        id: "users",
-        type: "endpoint",
-        position: { x: 0, y: centerY - 28 },
-        data: { kind: "users", title: "Visitors", detail: "Public traffic" },
-        style: { width: 126 },
-        draggable: false,
-        selectable: false,
-        connectable: false,
-        focusable: false,
-      },
-      {
-        id: "lb",
-        type: "endpoint",
-        position: { x: 154, y: centerY - 28 },
-        data: { kind: "lb", title: "Load balancer", detail: "Envoy :443" },
-        style: { width: 136 },
-        draggable: false,
-        selectable: false,
-        connectable: false,
-        focusable: false,
-      },
-      {
-        id: "database",
-        type: "endpoint",
-        position: { x: 620, y: centerY - 64 },
-        data: { kind: "db", title: "Postgres", detail: "primary" },
-        style: { width: 118 },
-        draggable: false,
-        selectable: false,
-        connectable: false,
-        focusable: false,
-      },
-      {
-        id: "cache",
-        type: "endpoint",
-        position: { x: 620, y: centerY + 10 },
-        data: { kind: "cache", title: "Cache", detail: "sessions" },
-        style: { width: 118 },
-        draggable: false,
-        selectable: false,
-        connectable: false,
-        focusable: false,
-      },
-    ];
-
-    const vmNodes: VmFlowNode[] = vms.map((vm, index) => {
-      const className = [
-        "fleet-diagram-node",
-        enteringIds.has(vm.id) ? "is-entering" : "",
-        leavingIds.has(vm.id) ? "is-leaving" : "",
-      ]
-        .filter(Boolean)
-        .join(" ");
-      return {
-        id: vm.id,
-        type: "vm",
-        position: { x: 366, y: index * (vmHeight + vmGap) },
-        data: { vm, tone: VM_TONE[vm.state] },
-        style: { width: 168 },
-        className,
-        draggable: false,
-        selectable: false,
-        connectable: false,
-        focusable: false,
-      };
+    const endpoint = (
+      id: string,
+      kind: EndpointKind,
+      title: string,
+      lines: string[],
+      position: { x: number; y: number },
+      width: number,
+    ): EndpointFlowNode => ({
+      id,
+      type: "endpoint",
+      position,
+      data: { kind, title, lines },
+      style: { width },
+      draggable: false,
+      selectable: false,
+      connectable: false,
+      focusable: false,
     });
-
-    return [...endpointNodes, ...vmNodes];
-  }, [vms, centerY, enteringIds, leavingIds]);
+    const items: Array<EndpointFlowNode | PoolFlowNode> = [
+      endpoint("visitors", "visitors", "Visitors", ["Public traffic"], { x: 0, y: 26 }, 120),
+      endpoint("lb", "lb", "Edge LB VM", ["e2-micro · Envoy", "443 TLS · 80 redirect", "private :10000", "admin :9901"], { x: 140, y: 4 }, 196),
+      endpoint("manager", "manager", "Manager VM", ["e2-medium · controller", "xDS :18000 · Prometheus", "HTTP SD + Envoy :9901", "Grafana · Alertmanager"], { x: 72, y: 300 }, 244),
+      endpoint("database", "database", "Neon Postgres", ["external · TLS"], { x: 624, y: 132 }, 140),
+    ];
+    const order = ["gateway", "auth", "links"] as const;
+    order.forEach((service, index) => {
+      const summary = byService.get(service);
+      if (!summary) return;
+      items.push({
+        id: "pool-" + service,
+        type: "pool",
+        position: { x: 380, y: index * 118 },
+        data: { summary },
+        style: { width: 196 },
+        draggable: false,
+        selectable: false,
+        connectable: false,
+        focusable: false,
+      });
+    });
+    return items;
+  }, [byService]);
 
   const edges = useMemo(() => {
-    const list: FleetFlowEdge[] = [
+    const controlColor = "var(--muted)";
+    const items: InfrastructureEdge[] = [
       {
-        id: "users-lb",
-        source: "users",
+        id: "visitors-lb",
+        source: "visitors",
         target: "lb",
+        sourceHandle: "out",
+        targetHandle: "in",
         type: "flow",
-        data: { color: "var(--flow)", active: rps > 0, speed, dashed: false, failed: false },
+        data: { color: "var(--flow)", active: rps > 0, speed: speedForRps(rps), dashed: rps <= 0 },
+      },
+      {
+        id: "manager-lb",
+        source: "manager",
+        target: "lb",
+        sourceHandle: "top",
+        targetHandle: "xds",
+        type: "flow",
+        data: { color: controlColor, active: false, speed: 2, dashed: true, control: true },
       },
     ];
-
-    for (const vm of vms) {
-      const link = linkTone(vm.state, rps, speed);
-      const edgeClass = [
-        "fleet-diagram-edge",
-        enteringIds.has(vm.id) ? "is-entering" : "",
-        leavingIds.has(vm.id) ? "is-leaving" : "",
-      ]
-        .filter(Boolean)
-        .join(" ");
-      list.push({
-        id: "lb-" + vm.id,
+    for (const service of ["gateway", "auth", "links"] as const) {
+      const summary = byService.get(service);
+      if (!summary) continue;
+      items.push({
+        id: "lb-" + service,
         source: "lb",
-        target: vm.id,
+        target: "pool-" + service,
+        sourceHandle: "out",
+        targetHandle: "in",
         type: "flow",
-        className: edgeClass,
-        data: link,
+        data: trafficLink(summary, summary.pool.requestsPerSec),
       });
-      list.push({
-        id: vm.id + "-database",
-        source: vm.id,
-        target: "database",
+      items.push({
+        id: "manager-" + service,
+        source: "manager",
+        target: "pool-" + service,
+        sourceHandle: "control",
+        targetHandle: "control",
         type: "flow",
-        className: edgeClass,
-        data: link,
+        data: { color: controlColor, active: false, speed: 2, dashed: true, control: true },
       });
-      list.push({
-        id: vm.id + "-cache",
-        source: vm.id,
-        target: "cache",
-        type: "flow",
-        className: edgeClass,
-        data: link,
-      });
+      if (service !== "gateway") {
+        items.push({
+          id: service + "-database",
+          source: "pool-" + service,
+          target: "database",
+          sourceHandle: "out",
+          targetHandle: "in",
+          type: "flow",
+          data: trafficLink(summary, summary.pool.requestsPerSec),
+        });
+      }
     }
-    return list;
-  }, [vms, rps, speed, enteringIds, leavingIds]);
+    return items;
+  }, [byService, rps]);
 
-  const fitKey = vms.map((vm) => vm.id + "@" + vm.slot).join("|");
-  const refit = useCallback(() => {
-    fitView({ padding: 0.08, maxZoom: 1, minZoom: 0.55, duration: 0 });
-  }, [fitView]);
-
-  useEffect(() => {
-    const id = window.setTimeout(refit, 60);
-    return () => window.clearTimeout(id);
-  }, [fitKey, refit]);
+  const refit = () => {
+    fitView({ padding: 0.06, maxZoom: 1, minZoom: 0.5, duration: 0 });
+  };
 
   useEffect(() => {
     const element = wrapperRef.current;
@@ -311,51 +296,72 @@ function FlowCanvas({ vms, enteringIds, leavingIds, rps, onSelectVm }: FlowCanva
       window.requestAnimationFrame(refit);
     });
     observer.observe(element);
-    return () => observer.disconnect();
-  }, [refit]);
+    const id = window.setTimeout(refit, 80);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(id);
+    };
+    // fitView is stable for the provider lifetime.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const healthyWorkers = (gateway?.healthyCount ?? 0) + (auth?.healthyCount ?? 0) + (links?.healthyCount ?? 0);
 
   return (
-    <div ref={wrapperRef} className="flow-canvas">
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        fitView
-        fitViewOptions={{ padding: 0.08, maxZoom: 1, minZoom: 0.55 }}
-        nodesDraggable={false}
-        nodesConnectable={false}
-        elementsSelectable={false}
-        nodesFocusable={false}
-        edgesFocusable={false}
-        panOnDrag={false}
-        zoomOnScroll={false}
-        zoomOnPinch={false}
-        zoomOnDoubleClick={false}
-        preventScrolling={false}
-        autoPanOnNodeFocus={false}
-        connectOnClick={false}
-        proOptions={{ hideAttribution: true }}
-        onNodeClick={(_, node) => {
-          if (node.type === "vm") {
-            const data = node.data as unknown as VmNodeData;
-            onSelectVm(data.vm.id);
-          }
-        }}
-      />
-    </div>
+    <>
+      <div ref={wrapperRef} className="flow-canvas">
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
+          fitView
+          fitViewOptions={{ padding: 0.06, maxZoom: 1, minZoom: 0.5 }}
+          nodesDraggable={false}
+          nodesConnectable={false}
+          elementsSelectable={false}
+          nodesFocusable={false}
+          edgesFocusable={false}
+          panOnDrag={false}
+          zoomOnScroll={false}
+          zoomOnPinch={false}
+          zoomOnDoubleClick={false}
+          preventScrolling={false}
+          autoPanOnNodeFocus={false}
+          connectOnClick={false}
+          proOptions={{ hideAttribution: true }}
+        />
+      </div>
+      <div className="flow-footer">
+        {healthyWorkers > 0 ? (
+          <span>
+            Flow speed <strong>{formatInteger(rps)} req/s</strong>
+          </span>
+        ) : (
+          <span>No healthy workers attached to the LB yet.</span>
+        )}
+        <span className="flow-legend">
+          <span className="flow-legend-item">
+            <span className="legend-line legend-flow" aria-hidden="true" /> Traffic
+          </span>
+          <span className="flow-legend-item">
+            <span className="legend-line legend-control" aria-hidden="true" /> xDS · lifecycle · scrape
+          </span>
+          <span className="flow-legend-item">
+            <span className="legend-line legend-critical" aria-hidden="true" /> No healthy worker
+          </span>
+        </span>
+      </div>
+    </>
   );
 }
 
 export interface ArchitecturePanelProps {
-  vms: Vm[];
-  enteringIds: ReadonlySet<string>;
-  leavingIds: ReadonlySet<string>;
+  summaries: PoolSummary[];
   rps: number;
-  onSelectVm: (id: string) => void;
 }
 
-export function ArchitecturePanel({ vms, enteringIds, leavingIds, rps, onSelectVm }: ArchitecturePanelProps) {
+export function ArchitecturePanel({ summaries, rps }: ArchitecturePanelProps) {
   return (
     <section className="panel architecture-panel" aria-labelledby="architecture-heading">
       <div className="panel-head">
@@ -363,33 +369,12 @@ export function ArchitecturePanel({ vms, enteringIds, leavingIds, rps, onSelectV
           <p className="eyebrow">Traffic path</p>
           <h2 id="architecture-heading">Architecture</h2>
         </div>
-        <p className="panel-note">Line speed follows request rate.</p>
+        <p className="panel-note">LB :10000 routes gateway to auth and links · manager drives xDS and metrics.</p>
       </div>
 
       <ReactFlowProvider>
-        <FlowCanvas vms={vms} enteringIds={enteringIds} leavingIds={leavingIds} rps={rps} onSelectVm={onSelectVm} />
+        <FlowCanvas summaries={summaries} rps={rps} />
       </ReactFlowProvider>
-
-      <div className="flow-footer">
-        {vms.length > 0 ? (
-          <span>
-            Flow speed <strong>{formatInteger(rps)} req/s</strong>
-          </span>
-        ) : (
-          <span>No VMs attached yet.</span>
-        )}
-        <span className="flow-legend">
-          <span className="flow-legend-item">
-            <span className="legend-line legend-flow" aria-hidden="true" /> Serving
-          </span>
-          <span className="flow-legend-item">
-            <span className="legend-line legend-warning" aria-hidden="true" /> Draining
-          </span>
-          <span className="flow-legend-item">
-            <span className="legend-line legend-critical" aria-hidden="true" /> Unhealthy
-          </span>
-        </span>
-      </div>
     </section>
   );
 }

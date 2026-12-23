@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { ArrowUpDown, CircleAlert, CircleCheck, CircleDashed, TriangleAlert } from "lucide-react";
+import { ArrowUpDown, CircleAlert, CircleCheck, CircleDashed, RefreshCw } from "lucide-react";
 import type { DashboardSnapshot, HistoryPoint, SystemPhase } from "../data/types";
 import type { SystemSummary } from "../data/selectors";
 import { formatDecimal, formatInteger } from "../lib/utils";
@@ -8,7 +8,7 @@ import { Sparkline } from "./Sparkline";
 const PHASE_ICONS: Record<SystemPhase, LucideIcon> = {
   healthy: CircleCheck,
   scaling: ArrowUpDown,
-  degraded: TriangleAlert,
+  "self-healing": RefreshCw,
   critical: CircleAlert,
   empty: CircleDashed,
 };
@@ -16,12 +16,12 @@ const PHASE_ICONS: Record<SystemPhase, LucideIcon> = {
 const PHASE_TONE: Record<SystemPhase, string> = {
   healthy: "healthy",
   scaling: "scaling",
-  degraded: "warning",
+  "self-healing": "warning",
   critical: "critical",
   empty: "muted",
 };
 
-function sparkValues(history: HistoryPoint[], timestamp: number, key: "requestsPerSec" | "p95LatencyMs" | "errorRatePercent"): number[] {
+function sparkValues(history: HistoryPoint[], timestamp: number, key: "requestsPerSec" | "p95LatencyMs" | "errorRatePercent" | "peakPoolCpuPercent"): number[] {
   const since = timestamp - 60000;
   return history.filter((point) => point.timestamp >= since).map((point) => point[key]);
 }
@@ -32,22 +32,24 @@ export interface StatusBandProps {
 }
 
 export function StatusBand({ snapshot, summary }: StatusBandProps) {
-  const { metrics, scaling, history } = snapshot;
+  const { metrics, history } = snapshot;
   const PhaseIcon = PHASE_ICONS[summary.phase];
   const phaseTone = PHASE_TONE[summary.phase];
   const rpsValues = sparkValues(history, snapshot.timestamp, "requestsPerSec");
+  const cpuValues = sparkValues(history, snapshot.timestamp, "peakPoolCpuPercent");
   const p95Values = sparkValues(history, snapshot.timestamp, "p95LatencyMs");
   const errorValues = sparkValues(history, snapshot.timestamp, "errorRatePercent");
   const errorTone = metrics.errorRatePercent >= 1 ? "critical" : "neutral";
+  const cpuHot = metrics.peakPoolCpuPercent > summary.targetCpuPercent;
 
   return (
     <section className="status-band" aria-labelledby="status-heading">
       <div className="status-main">
         <div className="count-block">
-          <p className="eyebrow" id="status-heading">Running VMs</p>
-          <div className="count-line" aria-label={summary.runningCount + " of " + scaling.maxVms + " VMs running"}>
+          <p className="eyebrow" id="status-heading">Worker VMs</p>
+          <div className="count-line" aria-label={summary.runningCount + " of " + summary.maxVms + " worker VMs running"}>
             <span className="count-big">{summary.runningCount}</span>
-            <span className="count-of">of {scaling.maxVms}</span>
+            <span className="count-of">of {summary.maxVms}</span>
           </div>
         </div>
         <div className="status-copy">
@@ -56,7 +58,9 @@ export function StatusBand({ snapshot, summary }: StatusBandProps) {
               <PhaseIcon size={18} strokeWidth={1.9} aria-hidden="true" />
               <span>{summary.stateLabel}</span>
             </span>
-            <span className="policy-note">target {scaling.targetCpuPercent}% CPU · min {scaling.minVms} · max {scaling.maxVms}</span>
+            <span className="policy-note">
+              target {summary.targetCpuPercent}% CPU · scale-in &lt;{summary.scaleDownCpuPercent}% · e2-small workers
+            </span>
           </div>
           <p className="status-sentence">{summary.sentence}</p>
         </div>
@@ -69,6 +73,14 @@ export function StatusBand({ snapshot, summary }: StatusBandProps) {
             <span className="headline-value">{formatDecimal(metrics.requestsPerSec, 1)}</span>
           </div>
           <Sparkline values={rpsValues} tone="neutral" label={"Requests per second, last 60 seconds. Current " + formatDecimal(metrics.requestsPerSec, 1) + "."} />
+        </div>
+        <div className="headline-metric">
+          <p className="eyebrow">Peak pool CPU</p>
+          <div className="headline-value-row">
+            <span className={"headline-value " + (cpuHot ? "is-hot" : "")}>{formatDecimal(metrics.peakPoolCpuPercent, 1)}</span>
+            <span className="headline-unit">%</span>
+          </div>
+          <Sparkline values={cpuValues} tone="neutral" label={"Highest pool CPU in percent, last 60 seconds. Current " + formatDecimal(metrics.peakPoolCpuPercent, 1) + " percent against a " + summary.targetCpuPercent + " percent target."} />
         </div>
         <div className="headline-metric">
           <p className="eyebrow">p95 latency</p>
