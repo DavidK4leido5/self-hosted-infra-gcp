@@ -42,15 +42,16 @@ type vmState struct {
 
 // PoolState is the controller's in-memory view of one service pool.
 type PoolState struct {
-	Config         PoolConfig
-	Desired        int
-	UpStreak       int
-	DownStreak     int
-	LastScale      time.Time
-	CPU            *float64
-	Initialized    bool
-	VMStates       map[string]*vmState
-	PendingCreates map[string]time.Time
+	Config             PoolConfig
+	Desired            int
+	UpStreak           int
+	DownStreak         int
+	LastScale          time.Time
+	CPU                *float64
+	Initialized        bool
+	VMStates           map[string]*vmState
+	PendingCreates     map[string]time.Time
+	CreateBackoffUntil time.Time
 }
 
 // Controller reconciles VM pools against GCE and publishes ready endpoints.
@@ -287,6 +288,9 @@ func (c *Controller) Reconcile(ctx context.Context) error {
 				c.log.Info("draining worker for scale-in", "pool", name, "instance", state.Name, "drainSeconds", c.cfg.DrainSeconds)
 			}
 		case active < desired:
+			if now.Before(pool.CreateBackoffUntil) {
+				continue
+			}
 			need := desired - active
 			script, scriptErr := c.bootstrap.WorkerStartupScript(name)
 			if scriptErr != nil {
@@ -307,8 +311,10 @@ func (c *Controller) Reconcile(ctx context.Context) error {
 				}
 				if err := c.provider.Create(ctx, req); err != nil {
 					c.log.Error("create worker", "pool", name, "instance", vmName, "error", err)
+					pool.CreateBackoffUntil = now.Add(10 * time.Second)
 					break
 				}
+				pool.CreateBackoffUntil = time.Time{}
 				pool.PendingCreates[vmName] = now
 				c.log.Info("created worker", "pool", name, "instance", vmName)
 			}

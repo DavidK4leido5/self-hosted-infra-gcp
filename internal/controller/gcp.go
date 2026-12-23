@@ -216,7 +216,6 @@ func (p *GCPProvider) Create(ctx context.Context, req CreateRequest) error {
 				"initializeParams": map[string]any{
 					"sourceImage": p.cfg.WorkerImage,
 					"diskSizeGb":  strconv.Itoa(diskSize),
-					"diskType":    "pd-standard",
 				},
 			},
 		},
