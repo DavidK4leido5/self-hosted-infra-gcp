@@ -508,3 +508,18 @@ this file. A retest gets a new ID and references the original test.
   - Retry deleted the remaining gateway and links workers, then Terraform destroyed 20 resources (LB VM, manager VM, static IP, VPC, subnet, router, NAT, firewalls, service accounts, IAM bindings). Exit 0.
   - Post-check: instance, address, disk, router, and custom service-account lists empty; networks and firewall rules contain only the default project entries; `terraform state list` empty; public `/healthz` timed out. Terraform state, local credentials, SSH key, and Neon data remain.
 - Evidence: [runs/T-039-down.txt](runs/T-039-down.txt), [runs/T-039-resources-after.txt](runs/T-039-resources-after.txt)
+
+
+## T-040: Dashboard Pages deployment for the pool story
+
+- Date: 2026-12-23
+- Stage: dashboard build and GitHub Pages deployment
+- Commit: c68819c
+- Workflow: Deploy dashboard to GitHub Pages, run 51348873510
+- Commands: `npm.cmd run build` locally; Playwright against the built preview and the live Pages URL; `gh run watch 51348873510 --exit-status`.
+- Pass condition: build and deploy succeed; the live page shows the pool/controller architecture with no console errors or legacy fleet copy.
+- Result: PASS
+- Observed:
+  - Local build (tsc + Vite) passed; `git diff --check -- dashboard` clean. Local Playwright at 1440x900 showed the three service pools, dedicated LB and manager architecture, host CPU against the 60% target, and pool scale-up events. At ~50s the mock had 4 running workers of 11, Gateway and Links scaling, 7 events eventually, with no console issues. The route and screenshots were reviewed.
+  - GitHub Actions build and deploy jobs succeeded for c68819c. Live `https://davidk4leido5.github.io/self-hosted-infra-gcp/` returned HTTP 200 and rendered "Service pools", "Edge LB VM", "Manager VM", "Neon Postgres", "Mock data", and "target 60%" with no old single-fleet/cache copy and no console errors. The live 1440px screenshot was inspected.
+- Evidence: https://github.com/DavidK4leido5/self-hosted-infra-gcp/actions/runs/51348873510

@@ -236,7 +236,8 @@ warm the redirect path first.
 ## Fleet dashboard
 
 `dashboard/` is a frontend-only control room for presenting the architecture
-and autoscaling story. It shows the gateway, auth, and links pools, the
+and autoscaling story. The deployed build is at
+https://davidk4leido5.github.io/self-hosted-infra-gcp/. It shows the gateway, auth, and links pools, the
 dedicated Envoy LB, the manager, and Neon; tracks host CPU against the 60%
 target; and replays scale-up, scale-down, and self-heal events with logs and
 metrics. It runs on a scripted three-minute mock by default, labelled
