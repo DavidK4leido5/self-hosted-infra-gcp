@@ -1,0 +1,10 @@
+T-038 live smoke 2026-12-23T13:37:24.837Z
+BASE_URL=https://136.85.103.35.sslip.io
+GET /healthz -> 200 {"status":"ok"}
+GET /metrics -> 404 not found
+POST /api/links (no cookie) -> 401 {"error":"authentication required"}
+POST /api/auth/login -> 200 {"id":1,"email":"admin@example.com","created_at":"2026-12-22T07:39:48.794635Z"} cookie=session=<set>
+GET /api/auth/me -> 200 {"id":1,"email":"admin@example.com","created_at":"2026-12-22T07:39:48.794635Z"}
+POST /api/links (cookie) -> 201 {"code":"citgmd7m","url":"https://example.com/","created_at":"2026-12-23T13:37:25.351047Z"}
+GET /citgmd7m -> 302 location=https://example.com/
+GET / -> 404 content-type=text/plain; charset=utf-8

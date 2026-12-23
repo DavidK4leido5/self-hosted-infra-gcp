@@ -1,0 +1,29 @@
+T-038 GCP up.sh cold start verification (2026-12-23, asia-southeast1-b)
+Deployed commit: 9223125 (up.sh deploys git HEAD; dashboard work was uncommitted and not part of this deployment).
+External: https://136.85.103.35.sslip.io
+LB: external 136.85.103.35, private 10.42.0.2
+Manager: external 35.240.199.27, private 10.42.0.3
+
+First attempt:
+- Terraform apply: 20 resources added.
+- Manager/LB bootstrapped, source uploaded, binaries built, observability stack started.
+- Controller started and reached the GCE create call, but Compute Engine returned HTTP 400:
+  "Invalid value for field 'resource.disks[0].initializeParams.diskType': 'pd-standard'. The URL is malformed."
+- up.sh remained in its readiness wait. Controller was stopped, up.sh job cancelled.
+Fix in 9223125:
+- Removed diskType from disks.initializeParams (default applies).
+- Added a 10s create-failure backoff per pool.
+- Added a GCP payload regression test.
+- Rebased main onto the rework commits.
+
+Retry using the same Terraform state (up.sh):
+- Terraform: "Apply complete! Resources: 0 added, 0 changed, 0 destroyed."
+- Upload/build/observability health/controller install succeeded.
+- Controller logs: pool initialized desired=1 for gateway/auth/links; created shortener-gateway-1d4fe8, shortener-auth-26213d, shortener-links-649636 at 13:34:52-54 UTC.
+- Workers bootstrapped through manager and passed /readyz; xDS endpoints published at 13:35:36-40 UTC.
+- Let's Encrypt issued a certificate for 136.85.103.35.sslip.io (expires 2027-03-23).
+- LB Envoy validated and started.
+- EDS membership healthy for gateway/auth/links; public GET /healthz -> 200 {"status":"ok"}.
+- up.sh exited 0 and printed the URL/tunnel instructions.
+
+Live checks are recorded in docs/testing/runs/T-038-live-smoke.txt, T-038-live-observability.txt, and T-038-live-selfheal.txt.

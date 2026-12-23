@@ -1,0 +1,22 @@
+T-038 teardown verification 2026-12-23T13:51:31.2361756Z
+--- instances ---
+(empty)
+--- addresses ---
+(empty)
+--- disks ---
+(empty)
+--- networks ---
+default
+--- firewalls ---
+default-allow-icmp
+default-allow-internal
+default-allow-rdp
+default-allow-ssh
+--- routers ---
+(empty)
+--- service accounts ---
+932734398506-compute@developer.gserviceaccount.com
+--- terraform state ---
+(empty)
+--- public endpoint ---
+https://136.85.103.35.sslip.io/healthz -> exit=28 http=curl: (28) Connection timed out after 6004 milliseconds 000

@@ -1,0 +1,41 @@
+T-039 down.sh retry (after CRLF fix) 2026-12-23T13:52:06.452Z
+Stopping the controller on manager 35.240.199.27...
+Deleting controller-created worker shortener-gateway-1d4fe8 (zone asia-southeast1-b)...
+bash.exe : Deleted [https://www.googleapis.com/compute/v1/projects/project-2d24a16b-3593-4dcf-a00/zones/asia-southeast1
+-b/instances/shortener-gateway-1d4fe8].
+At line:1 char:129
++ ... ew($false); & 'C:\Program Files\Git\bin\bash.exe' -lc 'cd "/c/Users/D ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Deleted [https:...ateway-1d4fe8].:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Deleting controller-created worker shortener-links-042099 (zone asia-southeast1-b)...
+Deleted [https://www.googleapis.com/compute/v1/projects/project-2d24a16b-3593-4dcf-a00/zones/asia-southeast1-b/instance
+s/shortener-links-042099].
+Deleted 2 controller-created worker VM(s).
+Destroying Terraform-managed LB VM, manager VM, VPC, subnet, router, NAT, firewall rules, and static IP...
+google_compute_instance.lb: Destruction complete after 1m5s
+google_service_account.worker: Destroying... [id=projects/project-2d24a16b-3593-4dcf-a00/serviceAccounts/shortener-worker@project-2d24a16b-3593-4dcf-a00.iam.gserviceaccount.com]
+google_compute_address.lb: Destroying... [id=projects/project-2d24a16b-3593-4dcf-a00/regions/asia-southeast1/addresses/shortener-lb-ip]
+google_compute_subnetwork.subnet: Destroying... [id=projects/project-2d24a16b-3593-4dcf-a00/regions/asia-southeast1/subnetworks/shortener-subnet]
+google_service_account.worker: Destruction complete after 2s
+google_project_iam_member.manager_service_account_user: Destruction complete after 9s
+google_project_iam_member.manager_instance_admin: Destruction complete after 9s
+google_project_iam_member.manager_compute_viewer: Destruction complete after 9s
+google_service_account.manager: Destroying... [id=projects/project-2d24a16b-3593-4dcf-a00/serviceAccounts/shortener-manager@project-2d24a16b-3593-4dcf-a00.iam.gserviceaccount.com]
+google_service_account.manager: Destruction complete after 2s
+google_compute_address.lb: Still destroying... [id=projects/project-2d24a16b-3593-4dcf-a00...a-southeast1/addresses/shortener-lb-ip, 00m10s elapsed]
+google_compute_subnetwork.subnet: Still destroying... [id=projects/project-2d24a16b-3593-4dcf-a00...outheast1/subnetworks/shortener-subnet, 00m10s elapsed]
+google_compute_address.lb: Destruction complete after 12s
+google_compute_subnetwork.subnet: Destruction complete after 12s
+google_compute_network.vpc: Destroying... [id=projects/project-2d24a16b-3593-4dcf-a00/global/networks/shortener-vpc]
+google_compute_network.vpc: Still destroying... [id=projects/project-2d24a16b-3593-4dcf-a00/global/networks/shortener-vpc, 00m10s elapsed]
+google_compute_network.vpc: Still destroying... [id=projects/project-2d24a16b-3593-4dcf-a00/global/networks/shortener-vpc, 00m20s elapsed]
+google_compute_network.vpc: Destruction complete after 22s
+
+Destroy complete! Resources: 20 destroyed.
+
+GCP compute resources are destroyed. The managed Neon database, local credentials,
+SSH keys, and infra/gcp/terraform.tfstate are kept for the next up.sh run.
+
+Run up.sh when you want the stack again.

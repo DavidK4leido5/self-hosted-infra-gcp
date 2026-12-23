@@ -1,0 +1,32 @@
+T-038 live self-heal 2026-12-23T13:38:39.2670572Z
+action: gcloud compute instances delete shortener-links-649636 --zone=asia-southeast1-b --quiet
+delete: Deleted [https://www.googleapis.com/compute/v1/projects/project-2d24a16b-3593-4dcf-a00/zones/asia-southeast1-b/instances/shortener-links-649636].
+0	s links desired=1 ready=0 draining=0 pending= vms=shortener-links-042099:PROVISIONING:ready=False redirect=503
+6.4	s links desired=1 ready=0 draining=0 pending= vms=shortener-links-042099:STAGING:ready=False redirect=503
+10.9	s links desired=1 ready=0 draining=0 pending= vms=shortener-links-042099:RUNNING:ready=False redirect=503
+15.8	s links desired=1 ready=0 draining=0 pending= vms=shortener-links-042099:RUNNING:ready=False redirect=503
+20	s links desired=1 ready=0 draining=0 pending= vms=shortener-links-042099:RUNNING:ready=False redirect=503
+25.8	s links desired=1 ready=0 draining=0 pending= vms=shortener-links-042099:RUNNING:ready=False redirect=503
+29.9	s links desired=1 ready=0 draining=0 pending= vms=shortener-links-042099:RUNNING:ready=False redirect=503
+34.1	s links desired=1 ready=0 draining=0 pending= vms=shortener-links-042099:RUNNING:ready=False redirect=503
+38.2	s links desired=1 ready=0 draining=0 pending= vms=shortener-links-042099:RUNNING:ready=False redirect=503
+42.4	s links desired=1 ready=0 draining=0 pending= vms=shortener-links-042099:RUNNING:ready=False redirect=503
+46.7	s links desired=1 ready=0 draining=0 pending= vms=shortener-links-042099:RUNNING:ready=False redirect=503
+51.4	s links desired=1 ready=0 draining=0 pending= vms=shortener-links-042099:RUNNING:ready=False redirect=503
+55.6	s links desired=1 ready=1 draining=0 pending= vms=shortener-links-042099:RUNNING:ready=True redirect=302
+final instances:
+NAME                    STATUS   NETWORK_IP
+shortener-links-042099  RUNNING  10.42.0.7
+controller journal:
+
+envoy membership:
+
+
+final checks after self-heal:
+Envoy cluster membership: gateway=1 auth=1 links=1 xds_cluster=1
+Public GET /citgmd7m -> 302 https://example.com/
+Controller journal (UTC):
+13:39:40.804 created worker pool=links instance=shortener-links-042099
+13:40:34.243 published xds endpoints pools="auth=1,gateway=1,links=1"
+13:40:34.367 xds request ... names=[gateway auth links] version=6
+note: with links min=1 there is one worker; deleting it caused 503s for ~52s until the replacement passed /readyz. Set min>=2 for HA during single-worker replacement.

@@ -460,3 +460,51 @@ this file. A retest gets a new ID and references the original test.
 - Result: PASS
 - Observed: 8 resources destroyed. gcloud compute instances list, addresses list, and disks list returned empty. The public URL returned HTTP 000. Terraform state, local credentials, SSH keys, and the Neon database were kept. The deployment is left torn down.
 - Evidence: [runs/T-036-down.txt](runs/T-036-down.txt), [runs/T-036-resources-after.txt](runs/T-036-resources-after.txt)
+
+
+## T-037: Per-pool controller, xDS, and local integration checks
+
+- Date: 2026-12-23
+- Stage: controller unit/integration and local Envoy/xDS validation
+- Commits: 33223e7, 9223125, 4c3c636
+- Commands: `go test ./...`, `go vet ./...`, `terraform -chdir=infra/gcp validate`, `terraform fmt -check -recursive infra/gcp`, `bash -n infra/gcp/{up,down,startup}.sh`, `promtool check config`, Envoy v1.39.6 `--mode validate` with the rendered LB config, and a Docker-network integration run with Envoy 1.39.6 and a test xDS server using the new `internal/xds` package.
+- Pass condition: all Go tests pass; configs validate; Envoy accepts static listeners plus ADS/EDS clusters; endpoint changes take effect without an Envoy reload; the LB config enforces TLS, redirect, public /metrics 404, and internal auth/links routing.
+- Result: PASS
+- Observed:
+  - Go tests pass for every package. New tests cover autoscaling hysteresis, cooldown, the ready-capacity guard, worker/service bootstrap scripts, GCE create payload, fake-provider reconcile and self-heal, xDS snapshots, host CPU parsing/collector math, and the controller HTTP API. `go vet ./...` reports no findings.
+  - Envoy validation accepted the rendered three-listener/four-cluster config. In the local xDS run, two gateway backends round-robined; removing one endpoint from the snapshot made Envoy drop it immediately once `ignore_health_on_host_removal: true` was set. Before that setting, the removed host stayed as `pending_dynamic_removal` and kept receiving traffic.
+  - The real rendered LB config served HTTPS /probe, returned 404 for /metrics, routed private :10000 /api/auth/me to auth and /abc to links, and sent HTTP :80 to a 301 redirect. Promtool reported 1 rule file and 4 rules valid. Terraform validate and shell syntax checks pass.
+- Evidence: [runs/T-037-local-integration.txt](runs/T-037-local-integration.txt)
+
+## T-038: GCP cold start, live traffic, metrics, and self-heal
+
+- Date: 2026-12-23
+- Stage: cloud lifecycle plus live verification
+- Commits: 33223e7, 9223125, 4c3c636
+- Environment: GCP asia-southeast1-b, Git Bash on Windows, DMZ-free self-hosted Envoy LB VM, manager VM, controller-created gateway/auth/links worker VMs, Neon PostgreSQL external.
+- Commands: `bash infra/gcp/up.sh`, public curl/Node fetch smoke, SSH reads of controller `/status`, LB admin stats, Prometheus targets/query, Grafana search, public port-block probes, and `gcloud compute instances delete` on a links worker.
+- Pass condition: up.sh completes from a previous partial state; all three pools become ready and appear in Envoy; public smoke works through TLS; Prometheus scrapes every pool and Envoy; self-heal replaces a deleted worker; public ports other than LB 80/443 are unreachable.
+- Result: PASS
+- Observed:
+  - First up attempt: Terraform created 20 resources, manager/LB bootstrapped, binaries built, and the controller started. Worker create failed with Compute Engine HTTP 400: `resource.disks[0].initializeParams.diskType: 'pd-standard'. The URL is malformed.` Fixed in 9223125 by omitting the optional `diskType` (the default applies) and adding a 10s create-failure backoff plus a payload regression test. The controller was stopped and the run cancelled.
+  - Retry: Terraform applied 0 changes; controller logs show pools initialized at desired=1 and workers `shortener-gateway-1d4fe8`, `shortener-auth-26213d`, `shortener-links-649636` created at 13:34:52-54 UTC, all ready by 13:35:40. Let's Encrypt issued a certificate for `136.85.103.35.sslip.io`; LB Envoy validated and started; EDS membership and public `/healthz` passed. up.sh exited 0.
+  - Live state: controller `ready=true`, `xds_ok=true`, target CPU 60. Envoy `membership_healthy` was 1 for gateway, auth, and links. Prometheus had four active up targets (gateway/auth/links workers plus Envoy) and 3 host CPU series. Grafana returned the provisioned `Shortener overview` dashboard.
+  - Live smoke: `GET /healthz` 200 `{"status":"ok"}`; public `/metrics` 404; unauthenticated `POST /api/links` 401; admin login 200 with a session cookie; `GET /api/auth/me` 200; `POST /api/links` 201 with code `citgmd7m`; `GET /citgmd7m` 302 to `https://example.com/`; `GET /` 404.
+  - Self-heal: deleting the only links worker (`shortener-links-649636`) was followed by creation of `shortener-links-042099` in the same controller pass. It reached PROVISIONING/STAGING/RUNNING and passed `/readyz` about 52s later; redirects returned 503 during the one-worker gap and 302 afterward. Envoy membership returned to 1 and xDS republished version 6. This gap is expected with `min=1`; HA needs `min>=2`.
+  - Public `136.85.103.35:10000`, `136.85.103.35:9901`, and manager `35.240.199.27:8080` all timed out from the internet. Only the LB and manager had external IPs; workers had private IPs only.
+  - Autoscaling note: a public k6 ramp to 800 rps was attempted for a live 60%-CPU scale check. Worker CPU reached only about 22% before HTTP connections timed out and the run was aborted; no 60% scale event was observed live. The policy, loop, and CPU telemetry are covered by unit/fake-provider tests and the live Prometheus CPU series. A longer or higher-throughput load source should be used for a production sizing exercise.
+- Evidence: [runs/T-038-gcp-up.txt](runs/T-038-gcp-up.txt), [runs/T-038-live-smoke.txt](runs/T-038-live-smoke.txt), [runs/T-038-live-observability.txt](runs/T-038-live-observability.txt), [runs/T-038-live-selfheal.txt](runs/T-038-live-selfheal.txt)
+
+## T-039: GCP teardown and zero-resource check
+
+- Date: 2026-12-23
+- Stage: cloud lifecycle teardown
+- Commit: 4c3c636
+- Command: `bash infra/gcp/down.sh`
+- Pass condition: controller stopped, labelled workers deleted, Terraform destroy completes, and no billable GCP compute resources remain.
+- Result: PASS after a Windows CRLF fix
+- Observed:
+  - First run stopped the controller but failed while deleting the second worker: gcloud output on Windows ended names with CR, so `gcloud compute instances delete` received a name with a control character. Fixed in 4c3c636 by stripping CR from instance names and list output.
+  - Retry deleted the remaining gateway and links workers, then Terraform destroyed 20 resources (LB VM, manager VM, static IP, VPC, subnet, router, NAT, firewalls, service accounts, IAM bindings). Exit 0.
+  - Post-check: instance, address, disk, router, and custom service-account lists empty; networks and firewall rules contain only the default project entries; `terraform state list` empty; public `/healthz` timed out. Terraform state, local credentials, SSH key, and Neon data remain.
+- Evidence: [runs/T-039-down.txt](runs/T-039-down.txt), [runs/T-039-resources-after.txt](runs/T-039-resources-after.txt)

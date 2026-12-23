@@ -1,0 +1,14 @@
+T-037 local verification summary (2026-12-23, Windows host + Docker Desktop Envoy v1.39.6)
+- go test ./... : all packages pass (includes new controller, xds, metrics tests).
+- go vet ./... : no findings.
+- bash -n infra/gcp/up.sh, down.sh, startup.sh : exit 0.
+- terraform fmt -check -recursive infra/gcp : exit 0.
+- terraform -chdir=infra/gcp validate : Success! The configuration is valid.
+- Envoy validation (rendered infra/gcp/lb/envoy.yaml + temp cert): "configuration '/etc/envoy/envoy.yaml' OK".
+- promtool check config (rendered prometheus.gcp.yml + alerts.yml): SUCCESS, 1 rule file, 4 rules.
+- Local Envoy + xDS integration (container probe with gateway x2, auth, links backends):
+  - Envoy loaded static listeners and xDS/EDS clusters over ADS from the controller xDS package.
+  - GET /probe round-robined across two gateway backends.
+  - Removing a gateway endpoint from the xDS snapshot made Envoy report membership_healthy 1 within seconds and all probes hit the remaining backend, after adding ignore_health_on_host_removal: true.
+  - Real rendered LB config: HTTPS /probe -> 200 backend response, /metrics -> 404, private :10000 /api/auth/me -> auth-a, /abc -> links-a, HTTP :80 -> 301 redirect.
+  - Before the ignore_health_on_host_removal fix, Envoy kept a removed backend as pending_dynamic_removal and continued routing to it; the setting is present on all three EDS clusters.

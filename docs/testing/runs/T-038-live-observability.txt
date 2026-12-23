@@ -1,0 +1,19 @@
+T-038 live observability 2026-12-23T13:38:20.198Z
+controller ready=true xds_ok=true target_cpu_percent=60
+pool gateway: desired=1 ready=1 min=1 max=4 cpu=0.20 vms=shortener-gateway-1d4fe8@10.42.0.4 ready=true
+pool auth: desired=1 ready=1 min=1 max=3 cpu=0.00 vms=shortener-auth-26213d@10.42.0.5 ready=true
+pool links: desired=1 ready=1 min=1 max=4 cpu=0.20 vms=shortener-links-649636@10.42.0.6 ready=true
+Envoy healthy membership:
+  cluster.auth.membership_healthy: 1
+  cluster.gateway.membership_healthy: 1
+  cluster.links.membership_healthy: 1
+Prometheus active targets:
+  job=auth pool=auth instance=10.42.0.5:8081 health=up
+  job=envoy pool=- instance=10.42.0.2:9901 health=up
+  job=gateway pool=gateway instance=10.42.0.4:8080 health=up
+  job=links pool=links instance=10.42.0.6:8082 health=up
+CPU series count=3
+  gateway=0.3
+  links=0.3003003003003003
+  auth=0
+Grafana search result=Shortener [ag858wwvv6yo0a], Shortener overview [shortener-overview]
