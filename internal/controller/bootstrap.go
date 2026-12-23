@@ -1,0 +1,136 @@
+package controller
+
+import (
+	_ "embed"
+	"fmt"
+	"net/url"
+	"strconv"
+	"strings"
+)
+
+//go:embed templates/worker-startup.sh.tmpl
+var workerStartupTemplate string
+
+//go:embed templates/service-bootstrap.sh.tmpl
+var serviceBootstrapTemplate string
+
+// BootstrapConfig holds the manager and gateway/LB addresses workers need at
+// boot.
+type BootstrapConfig struct {
+	ManagerURL   string
+	LBPrivateIP  string
+	DatabaseURL  string
+	CookieSecure bool
+}
+
+func (b BootstrapConfig) validateManager() error {
+	u, err := url.Parse(b.ManagerURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("MANAGER_URL must be an absolute http(s) URL")
+	}
+	if strings.ContainsAny(b.ManagerURL, "'\n\r") {
+		return fmt.Errorf("MANAGER_URL contains unsupported characters")
+	}
+	return nil
+}
+
+// Validate checks the fields needed to serve service bootstrap scripts.
+func (b BootstrapConfig) Validate() error {
+	return b.validateService()
+}
+
+func (b BootstrapConfig) validateService() error {
+	if err := b.validateManager(); err != nil {
+		return err
+	}
+	if b.LBPrivateIP == "" || strings.ContainsAny(b.LBPrivateIP, " '\n\r/") {
+		return fmt.Errorf("LB_PRIVATE_IP must be a private IP address")
+	}
+	if b.DatabaseURL == "" || strings.ContainsAny(b.DatabaseURL, "\n\r") {
+		return fmt.Errorf("DATABASE_URL is required and must be one line")
+	}
+	return nil
+}
+
+func (b BootstrapConfig) artifactURL(pool string) string {
+	return strings.TrimRight(b.ManagerURL, "/") + "/artifacts/" + url.PathEscape(pool)
+}
+
+func (b BootstrapConfig) bootstrapURL(pool string) string {
+	return strings.TrimRight(b.ManagerURL, "/") + "/bootstrap/" + url.PathEscape(pool) + ".sh"
+}
+
+// WorkerStartupScript is placed in a new VM's startup-script metadata. It
+// installs curl if needed, then fetches the binary installer from the manager.
+func (b BootstrapConfig) WorkerStartupScript(pool string) (string, error) {
+	if err := b.validateManager(); err != nil {
+		return "", err
+	}
+	if _, err := b.portFor(pool); err != nil {
+		return "", err
+	}
+	return strings.ReplaceAll(workerStartupTemplate, "{{BOOTSTRAP_URL}}", b.bootstrapURL(pool)), nil
+}
+
+// ServiceBootstrapScript serves /bootstrap/<pool>.sh. It installs the service
+// binary, a systemd unit, and an environment file on the worker.
+func (b BootstrapConfig) ServiceBootstrapScript(pool string, port int) (string, error) {
+	portFromPool, err := b.portFor(pool)
+	if err != nil {
+		return "", err
+	}
+	if port <= 0 || port != portFromPool {
+		return "", fmt.Errorf("unexpected port %d for pool %s", port, pool)
+	}
+	if err := b.validateService(); err != nil {
+		return "", err
+	}
+
+	envLines := []string{
+		envLine("HOST", "0.0.0.0"),
+		envLine("PORT", strconv.Itoa(port)),
+	}
+	switch pool {
+	case "gateway":
+		internal := "http://" + b.LBPrivateIP + ":10000"
+		envLines = append(envLines,
+			envLine("AUTH_URL", internal),
+			envLine("LINKS_URL", internal),
+		)
+	case "auth":
+		envLines = append(envLines,
+			envLine("DATABASE_URL", b.DatabaseURL),
+			envLine("COOKIE_SECURE", strconv.FormatBool(b.CookieSecure)),
+		)
+	case "links":
+		envLines = append(envLines, envLine("DATABASE_URL", b.DatabaseURL))
+	}
+
+	script := strings.NewReplacer(
+		"{{POOL}}", pool,
+		"{{ARTIFACT_URL}}", b.artifactURL(pool),
+		"{{ENV_LINES}}", strings.Join(envLines, "\n"),
+		"{{PORT}}", strconv.Itoa(port),
+	).Replace(serviceBootstrapTemplate)
+	return script, nil
+}
+
+func (b BootstrapConfig) portFor(pool string) (int, error) {
+	switch pool {
+	case "gateway":
+		return 8080, nil
+	case "auth":
+		return 8081, nil
+	case "links":
+		return 8082, nil
+	}
+	return 0, fmt.Errorf("unknown pool %q", pool)
+}
+
+// envLine formats one systemd EnvironmentFile line. Values are always quoted
+// and backslashes/quotes are escaped; line breaks are rejected by validation.
+func envLine(key, value string) string {
+	value = strings.ReplaceAll(value, "\\", "\\\\")
+	value = strings.ReplaceAll(value, "\"", "\\\"")
+	return key + "=\"" + value + "\""
+}

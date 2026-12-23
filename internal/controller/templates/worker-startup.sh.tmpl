@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+LOG=/var/log/shortener-startup.log
+exec >>"$LOG" 2>&1
+echo "shortener worker bootstrap at $(date -u +%FT%TZ)"
+
+if ! command -v curl >/dev/null 2>&1; then
+  export DEBIAN_FRONTEND=noninteractive
+  for try in 1 2 3; do
+    if apt-get update -y && apt-get install -y curl ca-certificates; then
+      break
+    fi
+    sleep 5
+  done
+fi
+
+for attempt in $(seq 1 150); do
+  if curl -fsS --max-time 10 '{{BOOTSTRAP_URL}}' -o /tmp/shortener-bootstrap.sh; then
+    chmod 0700 /tmp/shortener-bootstrap.sh
+    bash /tmp/shortener-bootstrap.sh
+    exit 0
+  fi
+  echo "manager bootstrap not ready (attempt $attempt)"
+  sleep 2
+done
+
+echo "gave up waiting for manager bootstrap" >&2
+exit 1

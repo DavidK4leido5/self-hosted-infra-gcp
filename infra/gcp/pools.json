@@ -1,0 +1,17 @@
+{
+  "target_cpu_percent": 60,
+  "sample_interval_seconds": 10,
+  "scale_up_samples": 3,
+  "scale_down_samples": 6,
+  "cooldown_seconds": 30,
+  "health_interval_seconds": 2,
+  "drain_seconds": 10,
+  "boot_grace_seconds": 300,
+  "unhealthy_grace_seconds": 30,
+  "disk_size_gb": 20,
+  "pools": [
+    { "name": "gateway", "port": 8080, "min": 1, "max": 4, "machine_type": "e2-small" },
+    { "name": "auth", "port": 8081, "min": 1, "max": 3, "machine_type": "e2-small" },
+    { "name": "links", "port": 8082, "min": 1, "max": 4, "machine_type": "e2-small" }
+  ]
+}

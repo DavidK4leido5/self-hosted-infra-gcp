@@ -24,6 +24,7 @@ func New(service string) *Metrics {
 	reg.MustRegister(
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
+		newHostCPUCollector(service, "/proc/stat"),
 	)
 
 	constLabels := prometheus.Labels{"service": service}

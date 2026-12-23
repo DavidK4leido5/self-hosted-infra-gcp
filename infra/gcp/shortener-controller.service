@@ -1,0 +1,16 @@
+[Unit]
+Description=Shortener fleet controller
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/shortener
+EnvironmentFile=/etc/shortener/controller.env
+ExecStart=/opt/shortener/bin/controller
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

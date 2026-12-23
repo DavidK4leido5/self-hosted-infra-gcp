@@ -1,10 +1,11 @@
 {
   "uid": "shortener-overview",
   "title": "Shortener overview",
-  "description": "Local observability for the shortener services and Envoy edge.",
+  "description": "Service pools, host CPU against the 60% scale-up target, requests, and Envoy load balancer.",
   "tags": [
     "shortener",
-    "local"
+    "gcp",
+    "pools"
   ],
   "timezone": "browser",
   "schemaVersion": 39,
@@ -230,7 +231,7 @@
     {
       "id": 6,
       "type": "timeseries",
-      "title": "Replicas by job",
+      "title": "Workers by pool",
       "gridPos": {
         "x": 12,
         "y": 16,
@@ -244,13 +245,67 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count by (job) (up{job=~\"gateway|links\"})",
+          "expr": "count by (job) (up{job=~\"gateway|auth|links\"})",
           "legendFormat": "{{job}}"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Host CPU by pool (scale-up at 60%)",
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "avg by (service) (shortener_host_cpu_utilization_percent)",
+          "legendFormat": "{{service}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 60
+              }
+            ]
+          }
         },
         "overrides": []
       },

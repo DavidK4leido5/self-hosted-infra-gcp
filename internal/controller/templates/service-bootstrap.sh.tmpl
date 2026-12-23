@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+POOL='{{POOL}}'
+UNIT="shortener-$POOL.service"
+install -d -m 0755 /opt/shortener/bin /etc/shortener
+
+TMP=$(mktemp /opt/shortener/bin/.$POOL.XXXXXX)
+curl -fsSL --retry 3 --max-time 120 '{{ARTIFACT_URL}}' -o "$TMP"
+chmod 0755 "$TMP"
+mv -f "$TMP" /opt/shortener/bin/$POOL
+
+cat > /etc/shortener/$POOL.env <<'ENVEOF'
+{{ENV_LINES}}
+ENVEOF
+chmod 0600 /etc/shortener/$POOL.env
+
+cat > /etc/systemd/system/$UNIT <<'UNITEOF'
+[Unit]
+Description=Shortener {{POOL}} service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/shortener/{{POOL}}.env
+ExecStart=/opt/shortener/bin/{{POOL}}
+Restart=always
+RestartSec=2
+KillSignal=SIGTERM
+TimeoutStopSec=30
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
+UNITEOF
+
+systemctl daemon-reload
+systemctl enable "$UNIT" >/dev/null
+systemctl restart "$UNIT"
+echo "shortener pool $POOL started on port {{PORT}}"

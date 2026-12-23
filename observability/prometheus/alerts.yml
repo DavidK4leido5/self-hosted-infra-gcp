@@ -27,10 +27,19 @@ groups:
           description: "p95 latency over the last minute exceeded 500ms for 30s."
 
       - alert: TargetDown
-        expr: up{job=~"gateway|auth|links"} == 0
+        expr: up{job=~"gateway|auth|links|envoy"} == 0
         for: 20s
         labels:
           severity: critical
         annotations:
           summary: "{{ $labels.job }} target {{ $labels.instance }} is down"
           description: "Prometheus has failed to scrape this target for 20s."
+
+      - alert: PoolCPUHigh
+        expr: avg by (service) (shortener_host_cpu_utilization_percent) >= 60
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} pool CPU is at or above the 60% scale-up target"
+          description: "Average VM CPU in the {{ $labels.service }} pool stayed at or above 60% for 30s. The controller should be adding a worker; check the pool status if it does not."

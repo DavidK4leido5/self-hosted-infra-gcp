@@ -1,0 +1,108 @@
+package controller
+
+import (
+	"strings"
+	"testing"
+)
+
+func testBootstrap() BootstrapConfig {
+	return BootstrapConfig{
+		ManagerURL:   "http://10.10.0.10:8080",
+		LBPrivateIP:  "10.10.0.11",
+		DatabaseURL:  "postgres://user:pass@example.neon.tech/db?sslmode=require",
+		CookieSecure: true,
+	}
+}
+
+func TestServiceBootstrapScripts(t *testing.T) {
+	b := testBootstrap()
+	gw, err := b.ServiceBootstrapScript("gateway", 8080)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"http://10.10.0.10:8080/artifacts/gateway",
+		"AUTH_URL=\"http://10.10.0.11:10000\"",
+		"LINKS_URL=\"http://10.10.0.11:10000\"",
+		"PORT=\"8080\"",
+		"POOL='gateway'",
+		"UNIT=\"shortener-$POOL.service\"",
+	} {
+		if !strings.Contains(gw, want) {
+			t.Errorf("gateway script missing %q", want)
+		}
+	}
+	if strings.Contains(gw, "DATABASE_URL") {
+		t.Error("gateway script should not contain the database URL")
+	}
+
+	auth, err := b.ServiceBootstrapScript("auth", 8081)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"http://10.10.0.10:8080/artifacts/auth",
+		"DATABASE_URL=\"postgres://user:pass@example.neon.tech/db?sslmode=require\"",
+		"COOKIE_SECURE=\"true\"",
+		"PORT=\"8081\"",
+	} {
+		if !strings.Contains(auth, want) {
+			t.Errorf("auth script missing %q", want)
+		}
+	}
+	if strings.Contains(auth, "AUTH_URL") {
+		t.Error("auth script should not contain gateway AUTH_URL")
+	}
+
+	links, err := b.ServiceBootstrapScript("links", 8082)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(links, "DATABASE_URL=") || !strings.Contains(links, "/artifacts/links") {
+		t.Error("links script missing DB or artifact URL")
+	}
+}
+
+func TestWorkerStartupScript(t *testing.T) {
+	script, err := testBootstrap().WorkerStartupScript("links")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"http://10.10.0.10:8080/bootstrap/links.sh",
+		"/var/log/shortener-startup.log",
+		"apt-get install -y curl ca-certificates",
+		"bash /tmp/shortener-bootstrap.sh",
+	} {
+		if !strings.Contains(script, want) {
+			t.Errorf("worker startup script missing %q", want)
+		}
+	}
+}
+
+func TestBootstrapRejectsBadInputs(t *testing.T) {
+	b := testBootstrap()
+	if _, err := b.ServiceBootstrapScript("unknown", 8080); err == nil {
+		t.Error("unknown pool should fail")
+	}
+	if _, err := b.ServiceBootstrapScript("gateway", 8081); err == nil {
+		t.Error("mismatched gateway port should fail")
+	}
+	b.ManagerURL = "ftp://manager"
+	if err := b.Validate(); err == nil {
+		t.Error("non-http manager URL should fail validation")
+	}
+	b = testBootstrap()
+	b.DatabaseURL = ""
+	if err := b.Validate(); err == nil {
+		t.Error("missing database URL should fail validation")
+	}
+}
+
+func TestEnvLineQuoting(t *testing.T) {
+	got := envLine("KEY", "a\"b\\c")
+	want := "KEY=\"a\\\"b\\\\c\""
+	if got != want {
+		t.Fatalf("envLine = %s, want %s", got, want)
+	}
+}
