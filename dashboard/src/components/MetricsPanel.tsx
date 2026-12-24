@@ -2,8 +2,8 @@ import { X } from "lucide-react";
 import type { DashboardSnapshot, HistoryPoint } from "../data/types";
 import type { ChartContext } from "../charts/chartSupport";
 import { poolColor } from "../charts/chartSupport";
-import { findVmIdentity } from "../data/selectors";
-import { SERVICE_META, SERVICE_ORDER } from "../data/services";
+import { findVmIdentity, presentPoolServices } from "../data/selectors";
+import { SERVICE_META } from "../data/services";
 import { METRIC_DEFINITIONS, MetricChart, type MetricSelection } from "./MetricChart";
 
 export interface MetricsPanelProps {
@@ -18,6 +18,7 @@ export function MetricsPanel({ ctx, snapshot, points, selectedVmId, onClearVmFil
   const identity = findVmIdentity(points, snapshot.vms, selectedVmId);
   const selected: MetricSelection | null = selectedVmId && identity ? { vmId: selectedVmId, ...identity } : null;
   const showAverage = !selected;
+  const services = presentPoolServices(snapshot);
 
   return (
     <section className="panel metrics-panel" aria-labelledby="metrics-heading">
@@ -47,7 +48,7 @@ export function MetricsPanel({ ctx, snapshot, points, selectedVmId, onClearVmFil
           </span>
         ) : (
           <>
-            {SERVICE_ORDER.map((service) => (
+            {services.map((service) => (
               <span key={service} className="legend-item">
                 <span className="legend-swatch" style={{ backgroundColor: poolColor(ctx.tokens, service) }} aria-hidden="true" />
                 {SERVICE_META[service].label}
@@ -72,6 +73,7 @@ export function MetricsPanel({ ctx, snapshot, points, selectedVmId, onClearVmFil
               definition={definition}
               selected={selected}
               showAverage={showAverage}
+              services={services}
               height={164}
             />
           </div>

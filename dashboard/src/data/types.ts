@@ -128,6 +128,7 @@ export interface ScalingEvent {
 
 export interface DashboardSnapshot {
   timestamp: number;
+  /** Pools configured for the running topology. Auth is optional; gateway and links may be the only entries. */
   pools: PoolState[];
   vms: Vm[];
   metrics: GlobalMetrics;

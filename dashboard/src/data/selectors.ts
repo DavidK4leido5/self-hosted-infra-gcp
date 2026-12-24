@@ -101,9 +101,15 @@ export function summarizePool(service: ServiceName, pool: PoolState | undefined,
 }
 
 export function summarizePools(snapshot: DashboardSnapshot): PoolSummary[] {
-  return SERVICE_ORDER.map((service) =>
+  return presentPoolServices(snapshot).map((service) =>
     summarizePool(service, snapshot.pools.find((pool) => pool.service === service), snapshot.vms),
   );
+}
+
+/** Services configured for the running topology, in stable display order. Auth may be absent. */
+export function presentPoolServices(snapshot: Pick<DashboardSnapshot, "pools">): ServiceName[] {
+  const present = new Set(snapshot.pools.map((pool) => pool.service));
+  return SERVICE_ORDER.filter((service) => present.has(service));
 }
 
 export interface SystemSummary {
@@ -122,7 +128,7 @@ export interface SystemSummary {
   scaleDownCpuPercent: number;
 }
 
-function labelList(labels: string[]): string {
+export function labelList(labels: string[]): string {
   if (labels.length <= 1) return labels[0] ?? "";
   if (labels.length === 2) return labels[0] + " and " + labels[1];
   return labels.slice(0, -1).join(", ") + ", and " + labels[labels.length - 1];

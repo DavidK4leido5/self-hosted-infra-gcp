@@ -2,8 +2,8 @@ import type { CSSProperties } from "react";
 import type { EChartsCoreOption } from "echarts/core";
 import { ArrowDown, ArrowUp, RefreshCw } from "lucide-react";
 import type { DashboardSnapshot, HistoryPoint, ScalingEvent, ServiceName } from "../data/types";
-import { eventActionLabel, findVmIdentity } from "../data/selectors";
-import { CPU_SCALE_DOWN_PERCENT, CPU_TARGET_PERCENT, SERVICE_META, SERVICE_ORDER } from "../data/services";
+import { eventActionLabel, findVmIdentity, labelList, presentPoolServices } from "../data/selectors";
+import { CPU_SCALE_DOWN_PERCENT, CPU_TARGET_PERCENT, SERVICE_META } from "../data/services";
 import {
   makeGrid,
   makeMarkLine,
@@ -50,6 +50,7 @@ function buildCpuOption(
   selected: SelectedVm | null,
   target: number,
   scaleDown: number,
+  services: readonly ServiceName[],
 ): EChartsCoreOption | null {
   if (points.length === 0) return null;
   const { tokens } = ctx;
@@ -73,7 +74,7 @@ function buildCpuOption(
       data,
     });
   } else {
-    for (const service of SERVICE_ORDER) {
+    for (const service of services) {
       const data = points.map((point) => {
         const pool = point.pools.find((item) => item.service === service);
         return [point.timestamp, pool ? pool.cpuPercent : null] as [number, number | null];
@@ -112,11 +113,12 @@ function buildWorkersOption(
   ctx: ChartContext,
   points: HistoryPoint[],
   snapshot: DashboardSnapshot,
+  services: readonly ServiceName[],
 ): EChartsCoreOption | null {
   if (points.length === 0) return null;
   const { tokens } = ctx;
   const series: Record<string, unknown>[] = [];
-  for (const service of SERVICE_ORDER) {
+  for (const service of services) {
     const data = points.map((point) => {
       const pool = point.pools.find((item) => item.service === service);
       return [point.timestamp, pool ? pool.runningVms : null] as [number, number | null];
@@ -187,8 +189,9 @@ export function ScalingPanel({
   const selected: SelectedVm | null = selectedVmId && identity ? { vmId: selectedVmId, ...identity } : null;
   const target = snapshot.pools[0]?.targetCpuPercent ?? CPU_TARGET_PERCENT;
   const scaleDown = snapshot.pools[0]?.scaleDownCpuPercent ?? CPU_SCALE_DOWN_PERCENT;
-  const cpuOption = buildCpuOption(ctx, points, selected, target, scaleDown);
-  const workersOption = buildWorkersOption(ctx, points, snapshot);
+  const services = presentPoolServices(snapshot);
+  const cpuOption = buildCpuOption(ctx, points, selected, target, scaleDown, services);
+  const workersOption = buildWorkersOption(ctx, points, snapshot, services);
   const orderedEvents = [...events].sort((a, b) => b.timestamp - a.timestamp);
   const rangeLabel = ctx.rangeSeconds === 60 ? "last minute" : ctx.rangeSeconds === 180 ? "last 3 minutes" : "last 5 minutes";
 
@@ -212,7 +215,7 @@ export function ScalingPanel({
                 {SERVICE_META[selected.service].label}
               </span>
             ) : (
-              <PoolLegend ctx={ctx} services={SERVICE_ORDER} />
+              <PoolLegend ctx={ctx} services={services} />
             )}
             <span className="legend-item"><span className="legend-swatch legend-dashed-warning" aria-hidden="true" />Target {target}%</span>
             <span className="legend-item"><span className="legend-swatch legend-dashed-muted" aria-hidden="true" />Scale-in {scaleDown}%</span>
@@ -222,7 +225,7 @@ export function ScalingPanel({
           <EChart
             option={cpuOption}
             height={CHART_HEIGHT}
-            ariaLabel={(selected ? selected.name : "Gateway, auth and links pools") + " CPU percent versus the " + target + " percent scale-up target and " + scaleDown + " percent scale-in threshold over the " + rangeLabel + "."}
+            ariaLabel={(selected ? selected.name : labelList(services.map((service) => SERVICE_META[service].label)) + " pools") + " CPU percent versus the " + target + " percent scale-up target and " + scaleDown + " percent scale-in threshold over the " + rangeLabel + "."}
           />
         ) : (
           <div className="chart-empty" style={{ height: CHART_HEIGHT + "px" }}>
@@ -235,14 +238,14 @@ export function ScalingPanel({
         <div className="chart-head">
           <h3 className="chart-title">Running workers per pool</h3>
           <div className="chart-legend" aria-label="Legend">
-            <PoolLegend ctx={ctx} services={SERVICE_ORDER} />
+            <PoolLegend ctx={ctx} services={services} />
           </div>
         </div>
         {workersOption ? (
           <EChart
             option={workersOption}
             height={CHART_HEIGHT}
-            ariaLabel={"Running worker VMs per service pool over the " + rangeLabel + ": gateway, auth and links."}
+            ariaLabel={"Running worker VMs per service pool over the " + rangeLabel + ": " + labelList(services.map((service) => SERVICE_META[service].label.toLowerCase())) + "."}
           />
         ) : (
           <div className="chart-empty" style={{ height: CHART_HEIGHT + "px" }}>No worker-count samples in this window yet.</div>

@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import type { EChartsCoreOption } from "echarts/core";
-import type { HistoryPoint, HttpEdgeName, HttpEdgeSample } from "../data/types";
+import type { HistoryPoint, HttpEdgeName, HttpEdgeSample, ServiceName } from "../data/types";
+import { labelList } from "../data/selectors";
 import { HTTP_EDGE_META, HTTP_EDGE_ORDER } from "../data/services";
 import {
   makeGrid,
@@ -44,10 +45,11 @@ function buildHttpOption(
   ctx: ChartContext,
   points: HistoryPoint[],
   metric: HttpMetricKey,
+  edges: readonly HttpEdgeName[],
 ): EChartsCoreOption | null {
   const { tokens } = ctx;
   const series: Record<string, unknown>[] = [];
-  for (const edge of HTTP_EDGE_ORDER) {
+  for (const edge of edges) {
     const meta = HTTP_EDGE_META[edge];
     const data = points.map((point) => {
       const sample = edgeSample(point, edge);
@@ -88,15 +90,19 @@ function edgeColor(ctx: ChartContext, edge: HttpEdgeName): string {
 export interface ServiceHttpPanelProps {
   ctx: ChartContext;
   points: HistoryPoint[];
+  services: readonly ServiceName[];
 }
 
-export function ServiceHttpPanel({ ctx, points }: ServiceHttpPanelProps) {
+export function ServiceHttpPanel({ ctx, points, services }: ServiceHttpPanelProps) {
   const rangeLabel = ctx.rangeSeconds === 60 ? "last minute" : ctx.rangeSeconds === 180 ? "last 3 minutes" : "last 5 minutes";
+  const presentServices = new Set(services);
+  const edges = HTTP_EDGE_ORDER.filter((edge) => presentServices.has(HTTP_EDGE_META[edge].colorService));
+  const edgeNames = labelList(edges.map((edge) => HTTP_EDGE_META[edge].label.replace(" → ", " to ")));
   const currentByEdge = new Map<HttpEdgeName, HttpEdgeSample | null>();
-  for (const edge of HTTP_EDGE_ORDER) currentByEdge.set(edge, latestEdgeSample(points, edge));
-  const hasAnyData = HTTP_EDGE_ORDER.some((edge) => currentByEdge.get(edge) !== null);
-  const rpsOption = buildHttpOption(ctx, points, "requestsPerSec");
-  const p95Option = buildHttpOption(ctx, points, "p95LatencyMs");
+  for (const edge of edges) currentByEdge.set(edge, latestEdgeSample(points, edge));
+  const hasAnyData = edges.some((edge) => currentByEdge.get(edge) !== null);
+  const rpsOption = buildHttpOption(ctx, points, "requestsPerSec", edges);
+  const p95Option = buildHttpOption(ctx, points, "p95LatencyMs", edges);
 
   return (
     <section className="panel http-panel" aria-labelledby="http-heading">
@@ -111,7 +117,7 @@ export function ServiceHttpPanel({ ctx, points }: ServiceHttpPanelProps) {
       {hasAnyData ? (
         <>
           <div className="http-edge-grid" role="list" aria-label="Current inter-service HTTP metrics by edge">
-            {HTTP_EDGE_ORDER.map((edge) => {
+            {edges.map((edge) => {
               const meta = HTTP_EDGE_META[edge];
               const color = edgeColor(ctx, edge);
               const current = currentByEdge.get(edge) ?? null;
@@ -165,7 +171,7 @@ export function ServiceHttpPanel({ ctx, points }: ServiceHttpPanelProps) {
                 <EChart
                   option={rpsOption}
                   height={CHART_HEIGHT}
-                  ariaLabel={"Inter-service HTTP requests per second by edge over the " + rangeLabel + ": Ingress to Gateway, Gateway to Auth, and Gateway to Links."}
+                  ariaLabel={"Inter-service HTTP requests per second by edge over the " + rangeLabel + ": " + edgeNames + "."}
                 />
               ) : (
                 <div className="chart-empty" style={{ height: CHART_HEIGHT + "px" }}>No request-rate edge samples in this window yet.</div>
@@ -179,7 +185,7 @@ export function ServiceHttpPanel({ ctx, points }: ServiceHttpPanelProps) {
                 <EChart
                   option={p95Option}
                   height={CHART_HEIGHT}
-                  ariaLabel={"Inter-service HTTP p95 latency in milliseconds by edge over the " + rangeLabel + ": Ingress to Gateway, Gateway to Auth, and Gateway to Links."}
+                  ariaLabel={"Inter-service HTTP p95 latency in milliseconds by edge over the " + rangeLabel + ": " + edgeNames + "."}
                 />
               ) : (
                 <div className="chart-empty" style={{ height: CHART_HEIGHT + "px" }}>No p95 latency edge samples in this window yet.</div>

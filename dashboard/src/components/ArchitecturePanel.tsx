@@ -15,7 +15,7 @@ import {
 } from "@xyflow/react";
 import type { LucideIcon } from "lucide-react";
 import { Boxes, Cloud, Database, Route, Users, Waypoints } from "lucide-react";
-import type { PoolSummary } from "../data/selectors";
+import { labelList, type PoolSummary } from "../data/selectors";
 import {
   ANYCAST_NLB_LABEL,
   INGRESS_INSTANCES,
@@ -347,7 +347,9 @@ function FlowCanvas({ summaries, rps }: FlowCanvasProps) {
         type: "flow",
         data: { ...CONTROL_EDGE },
       },
-      {
+    ];
+    if (gateway) {
+      items.push({
         id: "manager-gateway",
         source: "manager",
         target: "pool-gateway",
@@ -355,8 +357,10 @@ function FlowCanvas({ summaries, rps }: FlowCanvasProps) {
         targetHandle: "control",
         type: "flow",
         data: { ...CONTROL_EDGE },
-      },
-      {
+      });
+    }
+    if (auth) {
+      items.push({
         id: "manager-auth",
         source: "manager",
         target: "pool-auth",
@@ -364,8 +368,10 @@ function FlowCanvas({ summaries, rps }: FlowCanvasProps) {
         targetHandle: "in",
         type: "flow",
         data: { ...CONTROL_EDGE },
-      },
-      {
+      });
+    }
+    if (links) {
+      items.push({
         id: "manager-links",
         source: "manager",
         target: "pool-links",
@@ -373,8 +379,8 @@ function FlowCanvas({ summaries, rps }: FlowCanvasProps) {
         targetHandle: "control",
         type: "flow",
         data: { ...CONTROL_EDGE },
-      },
-    ];
+      });
+    }
     if (gateway) {
       items.push({
         id: "ingress-gateway",
@@ -451,6 +457,9 @@ function FlowCanvas({ summaries, rps }: FlowCanvasProps) {
   }, []);
 
   const healthyWorkers = (gateway?.healthyCount ?? 0) + (auth?.healthyCount ?? 0) + (links?.healthyCount ?? 0);
+  const directTargets = [auth ? "auth" : null, links ? "links" : null].filter((name): name is string => name !== null);
+  const directList = labelList(directTargets);
+  const sidecarEndpoints = directTargets.length > 0 ? directTargets.join(" + ") + " endpoints" : "no backend endpoints";
 
   return (
     <>
@@ -499,10 +508,10 @@ function FlowCanvas({ summaries, rps }: FlowCanvasProps) {
       </div>
       <div className="flow-note">
         <p>
-          <strong>Direct path:</strong> each gateway VM calls auth and links over the VPC through its local Envoy sidecar on 127.0.0.1:10000. Requests never return through ingress.
+          <strong>Direct path:</strong> each gateway VM calls {directList || "its backend pools"} over the VPC through its local Envoy sidecar on 127.0.0.1:10000. Requests never return through ingress.
         </p>
         <p>
-          <strong>Control &amp; scrape:</strong> manager xDS sends gateway endpoints to the ingress Envoy pair, and auth + links endpoints to the gateway sidecars. Prometheus scrapes worker /metrics via HTTP SD and both ingress admins on :9901.
+          <strong>Control &amp; scrape:</strong> manager xDS sends gateway endpoints to the ingress Envoy pair, and {sidecarEndpoints} to the gateway sidecars. Prometheus scrapes worker /metrics via HTTP SD and both ingress admins on :9901.
         </p>
       </div>
     </>
@@ -515,6 +524,10 @@ export interface ArchitecturePanelProps {
 }
 
 export function ArchitecturePanel({ summaries, rps }: ArchitecturePanelProps) {
+  const directTargets = summaries
+    .map((summary) => summary.service)
+    .filter((service) => service === "auth" || service === "links");
+  const directPath = directTargets.length > 0 ? directTargets.join("/") : "backend pools";
   return (
     <section className="panel architecture-panel" aria-labelledby="architecture-heading">
       <div className="panel-head">
@@ -522,7 +535,7 @@ export function ArchitecturePanel({ summaries, rps }: ArchitecturePanelProps) {
           <p className="eyebrow">Traffic path</p>
           <h2 id="architecture-heading">Architecture</h2>
         </div>
-        <p className="panel-note">Anycast NLB → ingress Envoy pair → gateway. Gateway calls auth/links direct via its local sidecar; no hairpin.</p>
+        <p className="panel-note">Anycast NLB → ingress Envoy pair → gateway. Gateway calls {directPath} direct via its local sidecar; no hairpin.</p>
       </div>
 
       <ReactFlowProvider>

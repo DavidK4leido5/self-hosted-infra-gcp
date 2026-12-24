@@ -1,4 +1,5 @@
 import type { DashboardSnapshot, DashboardSource, DashboardSourceListener } from "./types";
+import { isServiceName } from "./services";
 
 export interface ApiSourceOptions {
   url: string;
@@ -27,11 +28,13 @@ export function isDashboardSnapshot(value: unknown): value is DashboardSnapshot 
   if (typeof value.timestamp !== "number") return false;
   if (!Array.isArray(value.pools) || !Array.isArray(value.vms) || !Array.isArray(value.history) || !Array.isArray(value.events)) return false;
   if (!Array.isArray(value.logs) || !isRecord(value.metrics)) return false;
-  if (!value.pools.every((pool) => isRecord(pool) && typeof pool.service === "string" && typeof pool.maxVms === "number")) return false;
+  if (!value.pools.every((pool) => isRecord(pool) && isServiceName(pool.service) && typeof pool.maxVms === "number")) return false;
   if (
     !value.history.every(
       (point) =>
         isRecord(point) &&
+        (point.pools === undefined ||
+          (Array.isArray(point.pools) && point.pools.every((pool) => isRecord(pool) && isServiceName(pool.service)))) &&
         (point.httpEdges === undefined || (Array.isArray(point.httpEdges) && point.httpEdges.every(isHttpEdgeSample))),
     )
   ) {

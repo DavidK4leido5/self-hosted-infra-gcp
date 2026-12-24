@@ -1,11 +1,15 @@
 import type { CSSProperties } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Clock3, LoaderCircle, Pause, RefreshCw, WifiOff } from "lucide-react";
-import type { EffectiveStatus } from "../data/types";
+import type { EffectiveStatus, ServiceName } from "../data/types";
+import { POOL_LIMITS } from "../data/services";
 import { formatAge } from "../lib/utils";
 
-export function LoadingDashboard() {
-  const lanes = [{ service: "gateway", max: 4 }, { service: "auth", max: 3 }, { service: "links", max: 4 }];
+// API topology is unknown until the first snapshot lands; the deployed reduced topology is gateway + links.
+const API_LOADING_SERVICES: readonly ServiceName[] = ["gateway", "links"];
+
+export function LoadingDashboard({ services = API_LOADING_SERVICES }: { services?: readonly ServiceName[] }) {
+  const lanes = services.map((service) => ({ service, max: POOL_LIMITS[service].maxVms }));
   return (
     <div className="page-shell" aria-busy="true">
       <p className="sr-only" role="status">Loading dashboard data.</p>

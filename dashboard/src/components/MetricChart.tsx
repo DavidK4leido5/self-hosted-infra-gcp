@@ -1,6 +1,7 @@
 import type { EChartsCoreOption } from "echarts/core";
 import type { HistoryPoint, ServiceName, VmSample } from "../data/types";
-import { SERVICE_META, SERVICE_ORDER } from "../data/services";
+import { SERVICE_META } from "../data/services";
+import { labelList } from "../data/selectors";
 import {
   makeGrid,
   makeMarkLine,
@@ -81,6 +82,7 @@ function buildMetricOption(
   definition: MetricDefinition,
   selected: MetricSelection | null,
   showAverage: boolean,
+  services: readonly ServiceName[],
 ): { option: EChartsCoreOption; hasData: boolean } {
   const { tokens } = ctx;
   const series: Record<string, unknown>[] = [];
@@ -109,7 +111,7 @@ function buildMetricOption(
       data,
     });
   } else {
-    for (const service of SERVICE_ORDER) {
+    for (const service of services) {
       const color = poolColor(tokens, service);
       const data = points.map((point) => [point.timestamp, poolValue(point, service, definition.key)] as [number, number | null]);
       if (!data.some(([, value]) => value !== null)) continue;
@@ -176,13 +178,15 @@ export interface MetricChartProps {
   definition: MetricDefinition;
   selected: MetricSelection | null;
   showAverage: boolean;
+  services: readonly ServiceName[];
   height?: number;
 }
 
-export function MetricChart({ ctx, points, definition, selected, showAverage, height = 164 }: MetricChartProps) {
-  const { option, hasData } = buildMetricOption(ctx, points, definition, selected, showAverage);
+export function MetricChart({ ctx, points, definition, selected, showAverage, services, height = 164 }: MetricChartProps) {
+  const { option, hasData } = buildMetricOption(ctx, points, definition, selected, showAverage, services);
   const rangeLabel = ctx.rangeSeconds === 60 ? "last minute" : ctx.rangeSeconds === 180 ? "last 3 minutes" : "last 5 minutes";
-  const scope = selected ? selected.name + " worker samples" : "gateway, auth and links pool averages, plus the worker average";
+  const poolLabels = labelList(services.map((service) => SERVICE_META[service].label.toLowerCase()));
+  const scope = selected ? selected.name + " worker samples" : (poolLabels ? poolLabels + " pool averages, plus the worker average" : "the worker average");
   return (
     <div className="metric-chart">
       <div className="chart-head metric-chart-head">

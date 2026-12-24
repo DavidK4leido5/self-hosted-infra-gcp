@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { createDefaultSource, useDashboardData, type DashboardSource, type LogEntry } from "./data";
 import { eventsInWindow, summarizeSystem } from "./data/selectors";
+import { SERVICE_ORDER } from "./data/services";
 import { useVmPresence } from "./hooks/useVmPresence";
 import { THEMES, THEME_STORAGE_KEY, readStoredTheme, themeCssVars, type Theme } from "./theme";
 import type { ChartContext } from "./charts/chartSupport";
@@ -149,7 +150,7 @@ export default function App() {
     if (data.status === "disconnected" || data.status === "reconnecting") {
       content = <ConnectionFallback status={data.status} presentation={presentation} onReload={handleReplay} />;
     } else {
-      content = <LoadingDashboard />;
+      content = <LoadingDashboard services={source.kind === "mock" ? SERVICE_ORDER : undefined} />;
     }
   } else if (summary) {
     content = (
@@ -185,7 +186,7 @@ export default function App() {
             />
           </div>
           <div className="row-http">
-            <ServiceHttpPanel ctx={chartCtx} points={windowData.points} />
+            <ServiceHttpPanel ctx={chartCtx} points={windowData.points} services={summary.pools.map((pool) => pool.service)} />
           </div>
           <div className="main-grid row-two">
             <MetricsPanel

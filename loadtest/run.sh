@@ -6,19 +6,21 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
+# The showcase topology runs gateway and links only. Override to 3 if auth is restored.
+EXPECTED_WORKERS="${EXPECTED_WORKERS:-2}"
+
 usage() {
   cat <<'EOF'
 Usage: bash loadtest/run.sh [mode] [pool]
 
 Modes:
-  default   (default) full-stack showcase load: 1500 redirects/s + 2 logins/s,
+  default   (default) gateway+links showcase load: 1500 redirects/s,
             20s ramp, 120s hold, 15s ramp down.
   gateway   gateway-only autoscale test: 1500 redirects/s, 20s ramp, 140s hold.
   reset     wait for the baseline (all pools desired=1), then restart the controller
             to clear dashboard history/events. No VMs are changed.
   smoke     short redirect smoke test (30 redirects/s, 20s total).
-  auth      auth-only login test: 8 logins/s, 10s ramp, 110s hold.
-            Stop with Ctrl+C once Auth shows 2 healthy workers under the current quota.
+  auth      auth-only login test (requires the full auth pool; not in the reduced topology).
   selfheal  delete one worker and verify the controller replaces it while redirect load runs.
             pool: links (default) or gateway. The target pool must have exactly one
             RUNNING worker before the test starts.
@@ -133,7 +135,7 @@ wait_for_baseline() {
     # for RUNNING can restart the controller while a scale-in VM still exists,
     # which makes it initialize desired=2 and immediately create another worker.
     running="$(gcloud compute instances list --filter='labels.shortener-managed=true' --format='value(name)' 2>/dev/null | tr -d '\r' | sed '/^$/d' | wc -l | tr -d ' ' || true)"
-    if [ "${healthy:-0}" = "3" ] && [ "${running:-0}" = "3" ]; then
+    if [ "${healthy:-0}" = "$EXPECTED_WORKERS" ] && [ "${running:-0}" = "$EXPECTED_WORKERS" ]; then
       return 0
     fi
     sleep 2
@@ -143,7 +145,7 @@ wait_for_baseline() {
 }
 
 reset_dashboard() {
-  echo "Waiting for baseline: all three pools desired=1 and 3 healthy workers..."
+  echo "Waiting for baseline: $EXPECTED_WORKERS healthy workers and $EXPECTED_WORKERS managed workers..."
   wait_for_baseline || die "pools did not return to the 1-worker baseline. Wait for any scale-down, then retry reset."
   local manager_ip key
   manager_ip="$(gcloud compute instances list --filter='name=shortener-manager' --format='value(networkInterfaces[0].accessConfigs[0].natIP)' 2>/dev/null | tr -d '\r' | head -1 || true)"
@@ -169,15 +171,14 @@ reset_dashboard() {
 
 run_default() {
   ensure_code
-  load_credentials
-  echo "Default full-stack showcase load: 1500 redirects/s + 2 logins/s; about 2m35s."
-  echo "This hits gateway, auth, and links. Under the current quota gateway consumes the single spare worker; auth and links stay below their 60% targets."
+  echo "Default gateway+links showcase load: 1500 redirects/s; about 2m35s."
+  echo "Auth is not deployed in the reduced topology; this run does not send login traffic."
   "$K6_BIN" run \
-    -e BASE_URL="$BASE_URL" -e CODE="$CODE" -e EMAIL="$EMAIL" -e PASSWORD="$PASSWORD" \
-    -e REDIRECT_TO=1500 -e LOGIN_TO=2 \
+    -e BASE_URL="$BASE_URL" -e CODE="$CODE" \
+    -e REDIRECT_TO=1500 -e LOGIN_TO=0 \
     -e RAMP_UP=20s -e HOLD=120s -e RAMP_DOWN=15s \
     -e PRE_VUS_REDIRECTS=150 -e MAX_VUS_REDIRECTS=600 \
-    -e PRE_VUS_LOGINS=20 -e MAX_VUS_LOGINS=40 \
+    -e PRE_VUS_LOGINS=1 -e MAX_VUS_LOGINS=1 \
     --summary-export "${SUMMARY_EXPORT:-$HOME/k6-default-summary.json}" \
     loadtest/autoscale.js
 }
