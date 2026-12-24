@@ -566,3 +566,15 @@ this file. A retest gets a new ID and references the original test.
 - Result: PASS
 - Observed: down.sh exited 0. It stopped the controller, deleted the 3 controller-created workers, and Terraform destroyed 29 resources (NLB forwarding rules, backend service, health check, anycast address, ingress VMs and instance groups, manager VM, VPC, subnet, router, NAT, firewalls, service accounts/IAM). Instances, disks, addresses, routers, forwarding rules, and backend services are empty; networks/firewalls contain only project defaults; only the default compute service account remains; `terraform state list` is empty; the public URL timed out. Terraform state, local credentials, SSH key, and Neon data remain.
 - Evidence: [runs/T-043-anycast-down.txt](runs/T-043-anycast-down.txt)
+
+## T-044: Dashboard Pages deployment for the anycast architecture
+
+- Date: 2026-12-24
+- Stage: dashboard Pages deployment
+- Commit: cb38967
+- Workflow: Deploy dashboard to GitHub Pages, run 51477180425 (push to main)
+- Commands: `gh run watch 51477180425 --exit-status`; Playwright Chromium against the live Pages URL at 1440x900.
+- Pass condition: workflow build and deploy succeed; live page shows the anycast NLB, fixed ingress pair, gateway sidecars, e2-standard-2 workers, and no legacy Edge LB/e2-small copy or console errors.
+- Result: PASS
+- Observed: build job 22s and deploy job 9s both succeeded (only a Node 20 deprecation annotation on third-party actions). Live URL returned HTTP 200. Playwright confirmed Anycast NLB, Ingress Envoy pool, gateway sidecar, and e2-standard-2 text; no "Edge LB VM" or "e2-small"; zero console or page errors. The page showed 3 of 11 workers, 3 fixed infra VMs, target 60% CPU, and the anycast ingress title.
+- Evidence: https://github.com/DavidK4leido5/self-hosted-infra-gcp/actions/runs/51477180425 ; https://davidk4leido5.github.io/self-hosted-infra-gcp/
