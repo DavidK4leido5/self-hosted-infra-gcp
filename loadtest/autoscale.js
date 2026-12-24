@@ -10,6 +10,7 @@ import { check } from 'k6';
 // Optional sizing: REDIRECT_TO, LOGIN_TO, RAMP_UP, HOLD, RAMP_DOWN,
 // START_REDIRECTS, START_LOGINS, PRE_VUS_REDIRECTS, MAX_VUS_REDIRECTS,
 // PRE_VUS_LOGINS, MAX_VUS_LOGINS.
+// Set REDIRECT_TO=0 or LOGIN_TO=0 to disable that scenario.
 
 const BASE_URL = (__ENV.BASE_URL || '').replace(/\/+$/, '');
 const CODE = __ENV.CODE || '';
@@ -22,7 +23,7 @@ function positiveNumber(value, fallback) {
 }
 
 if (!BASE_URL) throw new Error('BASE_URL is required');
-const REDIRECT_TO = positiveNumber(__ENV.REDIRECT_TO, 600);
+const REDIRECT_TO = Number.isFinite(Number(__ENV.REDIRECT_TO)) ? Number(__ENV.REDIRECT_TO) : 600;
 const LOGIN_TO = Number.isFinite(Number(__ENV.LOGIN_TO)) ? Number(__ENV.LOGIN_TO) : 20;
 const START_REDIRECTS = positiveNumber(__ENV.START_REDIRECTS, 30);
 const START_LOGINS = positiveNumber(__ENV.START_LOGINS, 1);

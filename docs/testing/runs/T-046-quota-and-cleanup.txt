@@ -1,0 +1,55 @@
+T-046 quota, temporary test settings, and cleanup evidence
+Date: 2026-12-24 (Asia/Manila)
+
+Project: project-2d24a16b-3593-4dcf-a00 (asia-southeast1).
+Baseline: 3 x e2-medium (manager + 2 ingress) + 3 x e2-standard-2 workers = 9 CPU quota units
+(GCE counts e2-medium as 1 quota unit here) and 6 instances.
+
+--- First mixed autoscale run: GCE insert was denied ---
+During the first mixed run (2500 redirect/s + 20 login/s target), gateway and auth both
+crossed the 60% CPU target. Gateway's extra worker was created. Auth inserts then failed:
+
+  gcloud compute operations describe operation-1798076267380-6635741323dcd-3eabff89-a83bc4e6
+  error.code: QUOTA_EXCEEDED
+  message: Quota 'CPUS_ALL_REGIONS' exceeded.  Limit: 12.0 globally.
+  httpErrorStatusCode: 403 (FORBIDDEN)
+
+Quota usage after cleanup: region CPUS 9/32, INSTANCES 6/8; the binding limit is the
+global CPUS_ALL_REGIONS = 12 (and global/region instance quota = 8).
+
+Quota preferences were submitted with gcloud quotas preferences create. Both were granted
+only the current limits and stateDetail said the preferred value could not be granted:
+  CPUS-ALL-REGIONS-per-project: preferred 32, granted 12,
+    "We cannot grant the preferred quota '32' ... at this moment. '12' was granted."
+  INSTANCES-per-project-region (asia-southeast1): preferred 16, granted 8,
+    "We cannot grant the preferred quota '16' ... at this moment. '8' was granted."
+Preferences: autoscale-cpus-all-regions-32, autoscale-instances-sg-16.
+
+Impact: at baseline there is room for only one additional e2-standard-2 (2 quota units),
+so gateway, auth and links cannot be scaled out at the same time. The configured maxima
+(4 gateway, 3 auth, 4 links) need 28 CPU quota units and 14 instances.
+
+--- Links DB pool finding and temporary test-only change ---
+At the default pgxpool max connections (max(4, NumCPU) = 4 on e2-standard-2), direct
+links load reached about 1.4k rps with p95 around 1.04 s while links host CPU stayed
+26-30%. Redirect traffic was DB-connection-bound, so the 60% CPU autoscaler did not fire.
+For the links autoscale phase only, /etc/shortener/links.env on the existing links worker
+was edited to append &pool_max_conns=16 to DATABASE_URL, then shortener-links restarted.
+The service was healthy and the test then reached 5.6k links rps and 65% CPU.
+After the test the setting was removed from the env file and shortener-links restarted
+(output: 'pool_max_conns present after restore: False', 'LINKS_READY', 'active').
+
+--- Temporary load generator and access ---
+A temporary e2-medium VM shortener-loadgen was created in the VPC (tag shortener-manager)
+to run k6 directly against links 10.42.0.7:8082. It was deleted after the test; it is not
+part of the architecture or Terraform. The temporary firewall temp-ops-ssh-links and the
+temporary ssh-keys metadata entry on the links worker were removed. The manager SSH path
+and permanent firewall rules were not changed.
+
+--- Final state after cleanup ---
+Instances: shortener-auth-29cbce, shortener-gateway-2bf49a, shortener-ingress-1,
+shortener-links-c6d7fa, shortener-manager, shortener-ingress-2 (all RUNNING).
+Region quotas: CPUS 9/32, INSTANCES 6/8.
+Snapshot pools: gateway desired=1 cpu=0.30, auth desired=1 cpu=0.20, links desired=1 cpu=0.30.
+VMs: all three healthy. Temp firewall list for temp-ops-ssh-links: empty.
+Stack is left UP at the 6-VM baseline; teardown remains bash infra/gcp/down.sh.

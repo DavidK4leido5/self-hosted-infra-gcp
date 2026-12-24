@@ -207,7 +207,10 @@ export function summarizeSystem(snapshot: DashboardSnapshot): SystemSummary {
       const lead = addingPools[0];
       const cpu = Math.round(lead.pool.cpuPercent);
       if (addingPools.length === 1) {
-        sentence = "Scaling " + labelList(addLabels) + ": CPU is " + cpu + "%, above the " + lead.targetCpuPercent + "% target. Adding " + namesOf(addingVms) + ".";
+        sentence =
+          cpu >= lead.targetCpuPercent
+            ? "Scaling " + labelList(addLabels) + ": CPU is " + cpu + "%, above the " + lead.targetCpuPercent + "% target. Adding " + namesOf(addingVms) + "."
+            : "Scaling " + labelList(addLabels) + ": adding " + namesOf(addingVms) + " to the pool.";
       } else {
         sentence = "Scaling " + labelList(addLabels) + ": CPU is above the " + lead.targetCpuPercent + "% target. Adding " + namesOf(addingVms) + ".";
       }

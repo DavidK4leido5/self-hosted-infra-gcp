@@ -578,3 +578,31 @@ this file. A retest gets a new ID and references the original test.
 - Result: PASS
 - Observed: build job 22s and deploy job 9s both succeeded (only a Node 20 deprecation annotation on third-party actions). Live URL returned HTTP 200. Playwright confirmed Anycast NLB, Ingress Envoy pool, gateway sidecar, and e2-standard-2 text; no "Edge LB VM" or "e2-small"; zero console or page errors. The page showed 3 of 11 workers, 3 fixed infra VMs, target 60% CPU, and the anycast ingress title.
 - Evidence: https://github.com/DavidK4leido5/self-hosted-infra-gcp/actions/runs/51477180425 ; https://davidk4leido5.github.io/self-hosted-infra-gcp/
+
+## T-045: Live snapshot API and inter-service HTTP dashboard
+
+- Date: 2026-12-24
+- Stage: live dashboard and snapshot verification
+- Commit: 26886cf
+- Commands: `bash infra/gcp/up.sh`; curl `GET`/`OPTIONS` on `https://136.85.103.35.sslip.io/dashboard/snapshot` with Origin `https://davidk4leido5.github.io`; `gh variable set API_URL` / `DATA_SOURCE=api`; `gh workflow run dashboard-pages.yml` (run 51482275235); Playwright Chromium against the live Pages URL.
+- Pass condition: the public snapshot is reachable through the ingress, CORS-enabled, and read-only; the Pages build uses the live API source; the dashboard shows the HTTP edge graph with all three edges populated and no console errors.
+- Result: PASS
+- Observed: up.sh exited 0 (30 Terraform resources). Snapshot returned 200 with `access-control-allow-origin: *`, `cache-control: no-store`, JSON with pools, vms, 151-point history, events, logs and three ordered httpEdges; OPTIONS returned 204. After smoke traffic the latest edges were ingress-gateway 0.15 rps / 4.9 ms, gateway-auth 0.03 rps / 424.6 ms, gateway-links 0.10 rps / 13.0 ms. Repository variables are API_URL=https://136.85.103.35.sslip.io/dashboard/snapshot and DATA_SOURCE=api. Workflow 51482275235 succeeded; Playwright showed API source, Live connection, no Mock data, all three HTTP edge cards, and zero console/page errors.
+- Evidence: [runs/T-045-live-dashboard.txt](runs/T-045-live-dashboard.txt); https://github.com/DavidK4leido5/self-hosted-infra-gcp/actions/runs/51482275235
+
+## T-046: k6 autoscaling test for gateway, auth, and links
+
+- Date: 2026-12-24
+- Stage: live k6 autoscaling and graph-based report
+- Commit: 26886cf
+- Commands: `k6 run loadtest/autoscale.js` (mixed public redirect/login; targeted redirect-only gateway and login phases), `k6 run loadtest/redirect.js` from a temporary VPC e2-medium load generator for direct links, and a manager k6 top-up; `gcloud compute operations describe` for the GCE insert error; controller `/status` and `/dashboard/snapshot`; `gcloud compute regions describe`; controller journal; `bash infra/gcp/up.sh` was already up.
+- Pass condition: k6 drives one or more pools above the 60% CPU target for at least the scale-up sample window; each of gateway, auth and links completes a scale-up and scale-down; the dashboard graphs and events explain the sequence; constraints and cleanup are recorded.
+- Result: PASS, with caveats: the project quota limited tests to one extra e2-standard-2 at a time, and links required a temporary test-only pgxpool setting to reach the CPU target.
+- Observed:
+  - Gateway: 1,500 rps public redirects, 236,638 requests, 0 failures, p95 102 ms; CPU 67.5%; Scale up Gateway 1 -> 2 at 09:46:37; new worker became healthy after 100 s and pool CPU fell to 37%; Scale down 2 -> 1 at 0.6% CPU after load. HTTP edges showed 1,499 rps / 50 ms / 0.00% on ingress-gateway and gateway-links.
+  - Auth: 8 login/s plus 600 redirects/s; auth CPU 100%; Scale up Auth 1 -> 2; two workers still at 68.2% requested Auth 2 -> 3; GCE denied the insert with 403 QUOTA_EXCEEDED (CPUS_ALL_REGIONS limit 12). The run was stopped at 1m53s and the controller restarted; post-restart Scale down Auth 2 -> 1 at 0.1% CPU. Gateway->auth edge showed 9,291 ms p95 and 35.58% errors at the snapshot while ingress was 5 ms and 0.53%.
+  - Links: default pool (4 connections) at 1,426.6 rps had p95 1.04 s and only 26-30% CPU, no scale. With test-only `pool_max_conns=16`, a dedicated loadgen k6 run reached 4,343.6 rps avg (412,659 requests, 0 failures, p95 82 ms) plus a 1,100 rps top-up; links CPU peaked 65.2%, Scale up Links 1 -> 2 at 10:16:52, Scale down 2 -> 1 at 0.4% afterwards. The pool setting was restored and the links worker restarted.
+  - First mixed run: 2,500 redirect/s + 20 login/s target produced 1,724.6 rps avg, 0.96% failed requests, 3,391 failed login checks and 89,414 dropped iterations; gateway scaled, auth inserts were quota-blocked. Cloud Quotas preferences for 32 CPUs and 16 instances were granted only 12 and 8. This is why the successful phases were sequential.
+  - Quota baseline: 9 CPU quota units and 6 instances; only one extra e2-standard-2 fits (maxima 4/3/4 need 28 CPU units and 14 instances).
+  - Cleanup: temporary loadgen VM deleted; temporary firewall/metadata removed; links pool setting restored; controller restarted; no temp resources remain. Stack left UP at 6 VMs, all pools desired=1 healthy; region quotas CPUS 9/32, INSTANCES 6/8. Dashboard API_URL remains set to the current snapshot. Teardown: `bash infra/gcp/down.sh`.
+- Evidence: [runs/T-046-autoscale-report.md](runs/T-046-autoscale-report.md), [runs/T-046-quota-and-cleanup.txt](runs/T-046-quota-and-cleanup.txt), [runs/T-046-graph-excerpts.txt](runs/T-046-graph-excerpts.txt), k6 logs and screenshots in `runs/T-046-*`.

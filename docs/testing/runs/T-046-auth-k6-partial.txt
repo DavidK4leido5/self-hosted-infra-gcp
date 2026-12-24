@@ -1,0 +1,471 @@
+NOTE: stopped at 1m53s when two auth workers were healthy and a third worker was requested; no final k6 summary was produced. The controller was restarted to clear the quota-blocked desired=3 state.
+
+﻿START=2026-12-24T09:50:15.1166474+08:00
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+
+     execution: local
+        script: loadtest\autoscale.js
+        output: -
+
+     scenarios: (100.00%) 2 scenarios, 680 max VUs, 2m40s max duration (incl. graceful stop):
+              * auth_logins: Up to 8.00 iterations/s for 2m10s over 3 stages (maxVUs: 20-80, exec: authLogins, gracefulStop: 30s)
+              * redirects: Up to 600.00 iterations/s for 2m10s over 3 stages (maxVUs: 100-600, exec: redirects, gracefulStop: 30s)
+
+
+running (0m01.0s), 017/120 VUs, 40 complete and 0 interrupted iterations
+auth_logins   [   1% ] 01/20 VUs    0m01.0s/2m10s  1.75 iters/s
+redirects     [   1% ] 016/100 VUs  0m01.0s/2m10s  085.68 iters/s
+
+running (0m02.0s), 011/120 VUs, 162 complete and 0 interrupted iterations
+auth_logins   [   2% ] 01/20 VUs    0m02.0s/2m10s  2.42 iters/s
+redirects     [   2% ] 010/100 VUs  0m02.0s/2m10s  142.61 iters/s
+
+running (0m03.0s), 014/120 VUs, 334 complete and 0 interrupted iterations
+auth_logins   [   2% ] 01/20 VUs    0m03.0s/2m10s  3.18 iters/s
+redirects     [   2% ] 013/100 VUs  0m03.0s/2m10s  199.86 iters/s
+
+running (0m04.0s), 018/120 VUs, 561 complete and 0 interrupted iterations
+auth_logins   [   3% ] 01/20 VUs    0m04.0s/2m10s  3.78 iters/s
+redirects     [   3% ] 017/100 VUs  0m04.0s/2m10s  256.78 iters/s
+
+running (0m05.0s), 021/120 VUs, 847 complete and 0 interrupted iterations
+auth_logins   [   4% ] 01/20 VUs    0m05.0s/2m10s  4.46 iters/s
+redirects     [   4% ] 020/100 VUs  0m05.0s/2m10s  313.73 iters/s
+
+running (0m06.0s), 025/120 VUs, 1190 complete and 0 interrupted iterations
+auth_logins   [   5% ] 02/20 VUs    0m06.0s/2m10s  5.19 iters/s
+redirects     [   5% ] 023/100 VUs  0m06.0s/2m10s  370.70 iters/s
+
+running (0m07.0s), 029/120 VUs, 1591 complete and 0 interrupted iterations
+auth_logins   [   5% ] 03/20 VUs    0m07.0s/2m10s  5.94 iters/s
+redirects     [   5% ] 026/100 VUs  0m07.0s/2m10s  427.67 iters/s
+
+running (0m08.0s), 035/120 VUs, 2047 complete and 0 interrupted iterations
+auth_logins   [   6% ] 04/20 VUs    0m08.0s/2m10s  6.61 iters/s
+redirects     [   6% ] 032/100 VUs  0m08.0s/2m10s  484.77 iters/s
+
+running (0m09.0s), 040/120 VUs, 2562 complete and 0 interrupted iterations
+auth_logins   [   7% ] 06/20 VUs    0m09.0s/2m10s  7.31 iters/s
+redirects     [   7% ] 035/100 VUs  0m09.0s/2m10s  541.74 iters/s
+
+running (0m10.0s), 046/120 VUs, 3134 complete and 0 interrupted iterations
+auth_logins   [   8% ] 08/20 VUs    0m10.0s/2m10s  7.96 iters/s
+redirects     [   8% ] 037/100 VUs  0m10.0s/2m10s  598.72 iters/s
+
+running (0m11.0s), 048/120 VUs, 3740 complete and 0 interrupted iterations
+auth_logins   [   8% ] 11/20 VUs    0m11.0s/2m10s  8.00 iters/s
+redirects     [   8% ] 037/100 VUs  0m11.0s/2m10s  600.00 iters/s
+
+running (0m12.0s), 057/120 VUs, 4339 complete and 0 interrupted iterations
+auth_logins   [   9% ] 19/20 VUs    0m12.0s/2m10s  8.00 iters/s
+redirects     [   9% ] 038/100 VUs  0m12.0s/2m10s  600.00 iters/s
+
+running (0m13.0s), 060/122 VUs, 4942 complete and 0 interrupted iterations
+auth_logins   [  10% ] 21/22 VUs    0m13.0s/2m10s  8.00 iters/s
+redirects     [  10% ] 039/100 VUs  0m13.0s/2m10s  600.00 iters/s
+
+running (0m14.0s), 058/123 VUs, 5550 complete and 0 interrupted iterations
+auth_logins   [  11% ] 22/23 VUs    0m14.0s/2m10s  8.00 iters/s
+redirects     [  11% ] 037/100 VUs  0m14.0s/2m10s  600.00 iters/s
+
+running (0m15.0s), 062/126 VUs, 6152 complete and 0 interrupted iterations
+auth_logins   [  12% ] 25/26 VUs    0m15.0s/2m10s  8.00 iters/s
+redirects     [  12% ] 037/100 VUs  0m15.0s/2m10s  600.00 iters/s
+
+running (0m16.0s), 066/128 VUs, 6754 complete and 0 interrupted iterations
+auth_logins   [  12% ] 28/28 VUs    0m16.0s/2m10s  8.00 iters/s
+redirects     [  12% ] 038/100 VUs  0m16.0s/2m10s  600.00 iters/s
+
+running (0m17.0s), 064/130 VUs, 7362 complete and 0 interrupted iterations
+auth_logins   [  13% ] 27/30 VUs    0m17.0s/2m10s  8.00 iters/s
+redirects     [  13% ] 037/100 VUs  0m17.0s/2m10s  600.00 iters/s
+
+running (0m18.0s), 065/130 VUs, 7969 complete and 0 interrupted iterations
+auth_logins   [  14% ] 28/30 VUs    0m18.0s/2m10s  8.00 iters/s
+redirects     [  14% ] 037/100 VUs  0m18.0s/2m10s  600.00 iters/s
+
+running (0m19.0s), 066/131 VUs, 8575 complete and 0 interrupted iterations
+auth_logins   [  15% ] 30/31 VUs    0m19.0s/2m10s  8.00 iters/s
+redirects     [  15% ] 036/100 VUs  0m19.0s/2m10s  600.00 iters/s
+
+running (0m20.0s), 069/133 VUs, 9178 complete and 0 interrupted iterations
+auth_logins   [  15% ] 33/33 VUs    0m20.0s/2m10s  8.00 iters/s
+redirects     [  15% ] 036/100 VUs  0m20.0s/2m10s  600.00 iters/s
+
+running (0m21.0s), 070/135 VUs, 9783 complete and 0 interrupted iterations
+auth_logins   [  16% ] 33/35 VUs    0m21.0s/2m10s  8.00 iters/s
+redirects     [  16% ] 037/100 VUs  0m21.0s/2m10s  600.00 iters/s
+
+running (0m22.0s), 074/136 VUs, 10386 complete and 0 interrupted iterations
+auth_logins   [  17% ] 34/36 VUs    0m22.0s/2m10s  8.00 iters/s
+redirects     [  17% ] 040/100 VUs  0m22.0s/2m10s  600.00 iters/s
+
+running (0m23.0s), 069/136 VUs, 10998 complete and 0 interrupted iterations
+auth_logins   [  18% ] 34/36 VUs    0m23.0s/2m10s  8.00 iters/s
+redirects     [  18% ] 035/100 VUs  0m23.0s/2m10s  600.00 iters/s
+
+running (0m24.0s), 071/137 VUs, 11604 complete and 0 interrupted iterations
+auth_logins   [  18% ] 34/37 VUs    0m24.0s/2m10s  8.00 iters/s
+redirects     [  18% ] 037/100 VUs  0m24.0s/2m10s  600.00 iters/s
+
+running (0m25.0s), 072/138 VUs, 12210 complete and 0 interrupted iterations
+auth_logins   [  19% ] 35/38 VUs    0m25.0s/2m10s  8.00 iters/s
+redirects     [  19% ] 037/100 VUs  0m25.0s/2m10s  600.00 iters/s
+
+running (0m26.0s), 073/139 VUs, 12816 complete and 0 interrupted iterations
+auth_logins   [  20% ] 36/39 VUs    0m26.0s/2m10s  8.00 iters/s
+redirects     [  20% ] 037/100 VUs  0m26.0s/2m10s  600.00 iters/s
+
+running (0m27.0s), 076/139 VUs, 13421 complete and 0 interrupted iterations
+auth_logins   [  21% ] 37/39 VUs    0m27.0s/2m10s  8.00 iters/s
+redirects     [  21% ] 039/100 VUs  0m27.0s/2m10s  600.00 iters/s
+
+running (0m28.0s), 074/139 VUs, 14031 complete and 0 interrupted iterations
+auth_logins   [  22% ] 37/39 VUs    0m28.0s/2m10s  8.00 iters/s
+redirects     [  22% ] 037/100 VUs  0m28.0s/2m10s  600.00 iters/s
+
+running (0m29.0s), 073/140 VUs, 14639 complete and 0 interrupted iterations
+auth_logins   [  22% ] 37/40 VUs    0m29.0s/2m10s  8.00 iters/s
+redirects     [  22% ] 036/100 VUs  0m29.0s/2m10s  600.00 iters/s
+
+running (0m30.0s), 076/140 VUs, 15244 complete and 0 interrupted iterations
+auth_logins   [  23% ] 39/40 VUs    0m30.0s/2m10s  8.00 iters/s
+redirects     [  23% ] 037/100 VUs  0m30.0s/2m10s  600.00 iters/s
+
+running (0m31.0s), 077/140 VUs, 15851 complete and 0 interrupted iterations
+auth_logins   [  24% ] 39/40 VUs    0m31.0s/2m10s  8.00 iters/s
+redirects     [  24% ] 038/100 VUs  0m31.0s/2m10s  600.00 iters/s
+
+running (0m32.0s), 073/141 VUs, 16462 complete and 0 interrupted iterations
+auth_logins   [  25% ] 38/41 VUs    0m32.0s/2m10s  8.00 iters/s
+redirects     [  25% ] 035/100 VUs  0m32.0s/2m10s  600.00 iters/s
+
+running (0m33.0s), 076/141 VUs, 17067 complete and 0 interrupted iterations
+auth_logins   [  25% ] 38/41 VUs    0m33.0s/2m10s  8.00 iters/s
+redirects     [  25% ] 038/100 VUs  0m33.0s/2m10s  600.00 iters/s
+
+running (0m34.0s), 075/141 VUs, 17676 complete and 0 interrupted iterations
+auth_logins   [  26% ] 40/41 VUs    0m34.0s/2m10s  8.00 iters/s
+redirects     [  26% ] 035/100 VUs  0m34.0s/2m10s  600.00 iters/s
+
+running (0m35.0s), 077/141 VUs, 18282 complete and 0 interrupted iterations
+auth_logins   [  27% ] 39/41 VUs    0m35.0s/2m10s  8.00 iters/s
+redirects     [  27% ] 038/100 VUs  0m35.0s/2m10s  600.00 iters/s
+
+running (0m36.0s), 076/141 VUs, 18891 complete and 0 interrupted iterations
+auth_logins   [  28% ] 39/41 VUs    0m36.0s/2m10s  8.00 iters/s
+redirects     [  28% ] 037/100 VUs  0m36.0s/2m10s  600.00 iters/s
+
+running (0m37.0s), 076/142 VUs, 19498 complete and 0 interrupted iterations
+auth_logins   [  28% ] 39/42 VUs    0m37.0s/2m10s  8.00 iters/s
+redirects     [  28% ] 037/100 VUs  0m37.0s/2m10s  600.00 iters/s
+
+running (0m38.0s), 074/142 VUs, 20108 complete and 0 interrupted iterations
+auth_logins   [  29% ] 39/42 VUs    0m38.0s/2m10s  8.00 iters/s
+redirects     [  29% ] 035/100 VUs  0m38.0s/2m10s  600.00 iters/s
+
+running (0m39.0s), 075/142 VUs, 20714 complete and 0 interrupted iterations
+auth_logins   [  30% ] 39/42 VUs    0m39.0s/2m10s  8.00 iters/s
+redirects     [  30% ] 037/100 VUs  0m39.0s/2m10s  600.00 iters/s
+
+running (0m40.0s), 075/142 VUs, 21323 complete and 0 interrupted iterations
+auth_logins   [  31% ] 39/42 VUs    0m40.0s/2m10s  8.00 iters/s
+redirects     [  31% ] 036/100 VUs  0m40.0s/2m10s  600.00 iters/s
+
+running (0m41.0s), 074/142 VUs, 21932 complete and 0 interrupted iterations
+auth_logins   [  32% ] 39/42 VUs    0m41.0s/2m10s  8.00 iters/s
+redirects     [  32% ] 035/100 VUs  0m41.0s/2m10s  600.00 iters/s
+
+running (0m42.0s), 076/142 VUs, 22537 complete and 0 interrupted iterations
+auth_logins   [  32% ] 40/42 VUs    0m42.0s/2m10s  8.00 iters/s
+redirects     [  32% ] 037/100 VUs  0m42.0s/2m10s  600.00 iters/s
+
+running (0m43.0s), 076/142 VUs, 23146 complete and 0 interrupted iterations
+auth_logins   [  33% ] 40/42 VUs    0m43.0s/2m10s  8.00 iters/s
+redirects     [  33% ] 036/100 VUs  0m43.0s/2m10s  600.00 iters/s
+
+running (0m44.0s), 079/142 VUs, 23751 complete and 0 interrupted iterations
+auth_logins   [  34% ] 40/42 VUs    0m44.0s/2m10s  8.00 iters/s
+redirects     [  34% ] 039/100 VUs  0m44.0s/2m10s  600.00 iters/s
+
+running (0m45.0s), 075/142 VUs, 24362 complete and 0 interrupted iterations
+auth_logins   [  35% ] 40/42 VUs    0m45.0s/2m10s  8.00 iters/s
+redirects     [  35% ] 035/100 VUs  0m45.0s/2m10s  600.00 iters/s
+
+running (0m46.0s), 079/142 VUs, 24967 complete and 0 interrupted iterations
+auth_logins   [  35% ] 40/42 VUs    0m46.0s/2m10s  8.00 iters/s
+redirects     [  35% ] 039/100 VUs  0m46.0s/2m10s  600.00 iters/s
+
+running (0m47.0s), 076/142 VUs, 25578 complete and 0 interrupted iterations
+auth_logins   [  36% ] 40/42 VUs    0m47.0s/2m10s  8.00 iters/s
+redirects     [  36% ] 036/100 VUs  0m47.0s/2m10s  600.00 iters/s
+
+running (0m48.0s), 075/142 VUs, 26186 complete and 0 interrupted iterations
+auth_logins   [  37% ] 40/42 VUs    0m48.0s/2m10s  8.00 iters/s
+redirects     [  37% ] 035/100 VUs  0m48.0s/2m10s  600.00 iters/s
+
+running (0m49.0s), 078/142 VUs, 26791 complete and 0 interrupted iterations
+auth_logins   [  38% ] 40/42 VUs    0m49.0s/2m10s  8.00 iters/s
+redirects     [  38% ] 038/100 VUs  0m49.0s/2m10s  600.00 iters/s
+
+running (0m50.0s), 076/142 VUs, 27402 complete and 0 interrupted iterations
+auth_logins   [  38% ] 40/42 VUs    0m50.0s/2m10s  8.00 iters/s
+redirects     [  38% ] 036/100 VUs  0m50.0s/2m10s  600.00 iters/s
+
+running (0m51.0s), 078/142 VUs, 28008 complete and 0 interrupted iterations
+auth_logins   [  39% ] 40/42 VUs    0m51.0s/2m10s  8.00 iters/s
+redirects     [  39% ] 038/100 VUs  0m51.0s/2m10s  600.00 iters/s
+
+running (0m52.0s), 078/142 VUs, 28616 complete and 0 interrupted iterations
+auth_logins   [  40% ] 40/42 VUs    0m52.0s/2m10s  8.00 iters/s
+redirects     [  40% ] 038/100 VUs  0m52.0s/2m10s  600.00 iters/s
+
+running (0m53.0s), 077/142 VUs, 29225 complete and 0 interrupted iterations
+auth_logins   [  41% ] 40/42 VUs    0m53.0s/2m10s  8.00 iters/s
+redirects     [  41% ] 037/100 VUs  0m53.0s/2m10s  600.00 iters/s
+
+running (0m54.0s), 077/142 VUs, 29834 complete and 0 interrupted iterations
+auth_logins   [  42% ] 40/42 VUs    0m54.0s/2m10s  8.00 iters/s
+redirects     [  42% ] 037/100 VUs  0m54.0s/2m10s  600.00 iters/s
+
+running (0m55.0s), 079/142 VUs, 30439 complete and 0 interrupted iterations
+auth_logins   [  42% ] 40/42 VUs    0m55.0s/2m10s  8.00 iters/s
+redirects     [  42% ] 039/100 VUs  0m55.0s/2m10s  600.00 iters/s
+
+running (0m56.0s), 078/142 VUs, 31048 complete and 0 interrupted iterations
+auth_logins   [  43% ] 40/42 VUs    0m56.0s/2m10s  8.00 iters/s
+redirects     [  43% ] 038/100 VUs  0m56.0s/2m10s  600.00 iters/s
+
+running (0m57.0s), 077/142 VUs, 31657 complete and 0 interrupted iterations
+auth_logins   [  44% ] 40/42 VUs    0m57.0s/2m10s  8.00 iters/s
+redirects     [  44% ] 037/100 VUs  0m57.0s/2m10s  600.00 iters/s
+
+running (0m58.0s), 078/142 VUs, 32264 complete and 0 interrupted iterations
+auth_logins   [  45% ] 40/42 VUs    0m58.0s/2m10s  8.00 iters/s
+redirects     [  45% ] 038/100 VUs  0m58.0s/2m10s  600.00 iters/s
+
+running (0m59.0s), 078/142 VUs, 32872 complete and 0 interrupted iterations
+auth_logins   [  45% ] 40/42 VUs    0m59.0s/2m10s  8.00 iters/s
+redirects     [  45% ] 038/100 VUs  0m59.0s/2m10s  600.00 iters/s
+
+running (1m00.0s), 075/142 VUs, 33482 complete and 0 interrupted iterations
+auth_logins   [  46% ] 40/42 VUs    1m00.0s/2m10s  8.00 iters/s
+redirects     [  46% ] 035/100 VUs  1m00.0s/2m10s  600.00 iters/s
+
+running (1m01.0s), 077/142 VUs, 34089 complete and 0 interrupted iterations
+auth_logins   [  47% ] 40/42 VUs    1m01.0s/2m10s  8.00 iters/s
+redirects     [  47% ] 037/100 VUs  1m01.0s/2m10s  600.00 iters/s
+
+running (1m02.0s), 077/142 VUs, 34697 complete and 0 interrupted iterations
+auth_logins   [  48% ] 40/42 VUs    1m02.0s/2m10s  8.00 iters/s
+redirects     [  48% ] 037/100 VUs  1m02.0s/2m10s  600.00 iters/s
+
+running (1m03.0s), 078/142 VUs, 35304 complete and 0 interrupted iterations
+auth_logins   [  48% ] 40/42 VUs    1m03.0s/2m10s  8.00 iters/s
+redirects     [  48% ] 038/100 VUs  1m03.0s/2m10s  600.00 iters/s
+
+running (1m04.0s), 077/142 VUs, 35913 complete and 0 interrupted iterations
+auth_logins   [  49% ] 40/42 VUs    1m04.0s/2m10s  8.00 iters/s
+redirects     [  49% ] 037/100 VUs  1m04.0s/2m10s  600.00 iters/s
+
+running (1m05.0s), 077/142 VUs, 36521 complete and 0 interrupted iterations
+auth_logins   [  50% ] 40/42 VUs    1m05.0s/2m10s  8.00 iters/s
+redirects     [  50% ] 037/100 VUs  1m05.0s/2m10s  600.00 iters/s
+
+running (1m06.0s), 078/142 VUs, 37128 complete and 0 interrupted iterations
+auth_logins   [  51% ] 40/42 VUs    1m06.0s/2m10s  8.00 iters/s
+redirects     [  51% ] 038/100 VUs  1m06.0s/2m10s  600.00 iters/s
+
+running (1m07.0s), 076/142 VUs, 37737 complete and 0 interrupted iterations
+auth_logins   [  52% ] 40/42 VUs    1m07.0s/2m10s  8.00 iters/s
+redirects     [  52% ] 037/100 VUs  1m07.0s/2m10s  600.00 iters/s
+
+running (1m08.0s), 077/142 VUs, 38345 complete and 0 interrupted iterations
+auth_logins   [  52% ] 40/42 VUs    1m08.0s/2m10s  8.00 iters/s
+redirects     [  52% ] 037/100 VUs  1m08.0s/2m10s  600.00 iters/s
+
+running (1m09.0s), 079/142 VUs, 38951 complete and 0 interrupted iterations
+auth_logins   [  53% ] 40/42 VUs    1m09.0s/2m10s  8.00 iters/s
+redirects     [  53% ] 039/100 VUs  1m09.0s/2m10s  600.00 iters/s
+
+running (1m10.0s), 077/142 VUs, 39561 complete and 0 interrupted iterations
+auth_logins   [  54% ] 40/42 VUs    1m10.0s/2m10s  8.00 iters/s
+redirects     [  54% ] 037/100 VUs  1m10.0s/2m10s  600.00 iters/s
+
+running (1m11.0s), 078/142 VUs, 40168 complete and 0 interrupted iterations
+auth_logins   [  55% ] 40/42 VUs    1m11.0s/2m10s  8.00 iters/s
+redirects     [  55% ] 038/100 VUs  1m11.0s/2m10s  600.00 iters/s
+
+running (1m12.0s), 078/142 VUs, 40776 complete and 0 interrupted iterations
+auth_logins   [  55% ] 40/42 VUs    1m12.0s/2m10s  8.00 iters/s
+redirects     [  55% ] 038/100 VUs  1m12.0s/2m10s  600.00 iters/s
+
+running (1m13.0s), 077/142 VUs, 41385 complete and 0 interrupted iterations
+auth_logins   [  56% ] 40/42 VUs    1m13.0s/2m10s  8.00 iters/s
+redirects     [  56% ] 037/100 VUs  1m13.0s/2m10s  600.00 iters/s
+
+running (1m14.0s), 079/142 VUs, 41991 complete and 0 interrupted iterations
+auth_logins   [  57% ] 40/42 VUs    1m14.0s/2m10s  8.00 iters/s
+redirects     [  57% ] 039/100 VUs  1m14.0s/2m10s  600.00 iters/s
+
+running (1m15.0s), 078/142 VUs, 42600 complete and 0 interrupted iterations
+auth_logins   [  58% ] 40/42 VUs    1m15.0s/2m10s  8.00 iters/s
+redirects     [  58% ] 038/100 VUs  1m15.0s/2m10s  600.00 iters/s
+
+running (1m16.0s), 076/142 VUs, 43210 complete and 0 interrupted iterations
+auth_logins   [  58% ] 40/42 VUs    1m16.0s/2m10s  8.00 iters/s
+redirects     [  58% ] 036/100 VUs  1m16.0s/2m10s  600.00 iters/s
+
+running (1m17.0s), 079/142 VUs, 43815 complete and 0 interrupted iterations
+auth_logins   [  59% ] 40/42 VUs    1m17.0s/2m10s  8.00 iters/s
+redirects     [  59% ] 039/100 VUs  1m17.0s/2m10s  600.00 iters/s
+
+running (1m18.0s), 078/142 VUs, 44424 complete and 0 interrupted iterations
+auth_logins   [  60% ] 40/42 VUs    1m18.0s/2m10s  8.00 iters/s
+redirects     [  60% ] 037/100 VUs  1m18.0s/2m10s  600.00 iters/s
+
+running (1m19.0s), 077/142 VUs, 45033 complete and 0 interrupted iterations
+auth_logins   [  61% ] 40/42 VUs    1m19.0s/2m10s  8.00 iters/s
+redirects     [  61% ] 037/100 VUs  1m19.0s/2m10s  600.00 iters/s
+
+running (1m20.0s), 076/142 VUs, 45642 complete and 0 interrupted iterations
+auth_logins   [  62% ] 40/42 VUs    1m20.0s/2m10s  8.00 iters/s
+redirects     [  62% ] 036/100 VUs  1m20.0s/2m10s  600.00 iters/s
+
+running (1m21.0s), 076/142 VUs, 46250 complete and 0 interrupted iterations
+auth_logins   [  62% ] 40/42 VUs    1m21.0s/2m10s  8.00 iters/s
+redirects     [  62% ] 036/100 VUs  1m21.0s/2m10s  600.00 iters/s
+
+running (1m22.0s), 077/142 VUs, 46857 complete and 0 interrupted iterations
+auth_logins   [  63% ] 40/42 VUs    1m22.0s/2m10s  8.00 iters/s
+redirects     [  63% ] 037/100 VUs  1m22.0s/2m10s  600.00 iters/s
+
+running (1m23.0s), 075/142 VUs, 47466 complete and 0 interrupted iterations
+auth_logins   [  64% ] 40/42 VUs    1m23.0s/2m10s  8.00 iters/s
+redirects     [  64% ] 035/100 VUs  1m23.0s/2m10s  600.00 iters/s
+
+running (1m24.0s), 077/142 VUs, 48073 complete and 0 interrupted iterations
+auth_logins   [  65% ] 38/42 VUs    1m24.0s/2m10s  8.00 iters/s
+redirects     [  65% ] 039/100 VUs  1m24.0s/2m10s  600.00 iters/s
+
+running (1m25.0s), 072/142 VUs, 48686 complete and 0 interrupted iterations
+auth_logins   [  65% ] 35/42 VUs    1m25.0s/2m10s  8.00 iters/s
+redirects     [  65% ] 036/100 VUs  1m25.0s/2m10s  600.00 iters/s
+
+running (1m26.0s), 065/142 VUs, 49300 complete and 0 interrupted iterations
+auth_logins   [  66% ] 29/42 VUs    1m26.0s/2m10s  8.00 iters/s
+redirects     [  66% ] 036/100 VUs  1m26.0s/2m10s  600.00 iters/s
+
+running (1m27.0s), 061/142 VUs, 49913 complete and 0 interrupted iterations
+auth_logins   [  67% ] 25/42 VUs    1m27.0s/2m10s  8.00 iters/s
+redirects     [  67% ] 036/100 VUs  1m27.0s/2m10s  600.00 iters/s
+
+running (1m28.0s), 058/142 VUs, 50524 complete and 0 interrupted iterations
+auth_logins   [  68% ] 21/42 VUs    1m28.0s/2m10s  8.00 iters/s
+redirects     [  68% ] 037/100 VUs  1m28.0s/2m10s  600.00 iters/s
+
+running (1m29.0s), 055/142 VUs, 51135 complete and 0 interrupted iterations
+auth_logins   [  68% ] 20/42 VUs    1m29.0s/2m10s  8.00 iters/s
+redirects     [  68% ] 035/100 VUs  1m29.0s/2m10s  600.00 iters/s
+
+running (1m30.0s), 060/142 VUs, 51738 complete and 0 interrupted iterations
+auth_logins   [  69% ] 22/42 VUs    1m30.0s/2m10s  8.00 iters/s
+redirects     [  69% ] 038/100 VUs  1m30.0s/2m10s  600.00 iters/s
+
+running (1m31.0s), 059/142 VUs, 52347 complete and 0 interrupted iterations
+auth_logins   [  70% ] 23/42 VUs    1m31.0s/2m10s  8.00 iters/s
+redirects     [  70% ] 036/100 VUs  1m31.0s/2m10s  600.00 iters/s
+
+running (1m32.0s), 058/142 VUs, 52955 complete and 0 interrupted iterations
+auth_logins   [  71% ] 21/42 VUs    1m32.0s/2m10s  8.00 iters/s
+redirects     [  71% ] 038/100 VUs  1m32.0s/2m10s  600.00 iters/s
+
+running (1m33.0s), 058/142 VUs, 53564 complete and 0 interrupted iterations
+auth_logins   [  72% ] 21/42 VUs    1m33.0s/2m10s  8.00 iters/s
+redirects     [  72% ] 037/100 VUs  1m33.0s/2m10s  600.00 iters/s
+
+running (1m34.0s), 061/142 VUs, 54169 complete and 0 interrupted iterations
+auth_logins   [  72% ] 22/42 VUs    1m34.0s/2m10s  8.00 iters/s
+redirects     [  72% ] 039/100 VUs  1m34.0s/2m10s  600.00 iters/s
+
+running (1m35.0s), 061/142 VUs, 54777 complete and 0 interrupted iterations
+auth_logins   [  73% ] 21/42 VUs    1m35.0s/2m10s  8.00 iters/s
+redirects     [  73% ] 040/100 VUs  1m35.0s/2m10s  600.00 iters/s
+
+running (1m36.0s), 060/142 VUs, 55386 complete and 0 interrupted iterations
+auth_logins   [  74% ] 20/42 VUs    1m36.0s/2m10s  8.00 iters/s
+redirects     [  74% ] 040/100 VUs  1m36.0s/2m10s  600.00 iters/s
+
+running (1m37.0s), 057/142 VUs, 55996 complete and 0 interrupted iterations
+auth_logins   [  75% ] 19/42 VUs    1m37.0s/2m10s  8.00 iters/s
+redirects     [  75% ] 038/100 VUs  1m37.0s/2m10s  600.00 iters/s
+
+running (1m38.0s), 048/142 VUs, 56614 complete and 0 interrupted iterations
+auth_logins   [  75% ] 12/42 VUs    1m38.0s/2m10s  8.00 iters/s
+redirects     [  75% ] 036/100 VUs  1m38.0s/2m10s  600.00 iters/s
+
+running (1m39.0s), 041/142 VUs, 57229 complete and 0 interrupted iterations
+auth_logins   [  76% ] 04/42 VUs    1m39.0s/2m10s  8.00 iters/s
+redirects     [  76% ] 037/100 VUs  1m39.0s/2m10s  600.00 iters/s
+
+running (1m40.0s), 040/142 VUs, 57838 complete and 0 interrupted iterations
+auth_logins   [  77% ] 02/42 VUs    1m40.0s/2m10s  8.00 iters/s
+redirects     [  77% ] 038/100 VUs  1m40.0s/2m10s  600.00 iters/s
+
+running (1m41.0s), 038/142 VUs, 58448 complete and 0 interrupted iterations
+auth_logins   [  78% ] 02/42 VUs    1m41.0s/2m10s  8.00 iters/s
+redirects     [  78% ] 036/100 VUs  1m41.0s/2m10s  600.00 iters/s
+
+running (1m42.0s), 039/142 VUs, 59055 complete and 0 interrupted iterations
+auth_logins   [  78% ] 02/42 VUs    1m42.0s/2m10s  8.00 iters/s
+redirects     [  78% ] 037/100 VUs  1m42.0s/2m10s  600.00 iters/s
+
+running (1m43.0s), 042/142 VUs, 59660 complete and 0 interrupted iterations
+auth_logins   [  79% ] 02/42 VUs    1m43.0s/2m10s  8.00 iters/s
+redirects     [  79% ] 040/100 VUs  1m43.0s/2m10s  600.00 iters/s
+
+running (1m44.0s), 038/142 VUs, 60272 complete and 0 interrupted iterations
+auth_logins   [  80% ] 02/42 VUs    1m44.0s/2m10s  8.00 iters/s
+redirects     [  80% ] 036/100 VUs  1m44.0s/2m10s  600.00 iters/s
+
+running (1m45.0s), 038/142 VUs, 60883 complete and 0 interrupted iterations
+auth_logins   [  81% ] 02/42 VUs    1m45.0s/2m10s  8.00 iters/s
+redirects     [  81% ] 036/100 VUs  1m45.0s/2m10s  600.00 iters/s
+
+running (1m46.0s), 041/142 VUs, 61485 complete and 0 interrupted iterations
+auth_logins   [  82% ] 02/42 VUs    1m46.0s/2m10s  8.00 iters/s
+redirects     [  82% ] 039/100 VUs  1m46.0s/2m10s  600.00 iters/s
+
+running (1m47.0s), 038/142 VUs, 62096 complete and 0 interrupted iterations
+auth_logins   [  82% ] 02/42 VUs    1m47.0s/2m10s  8.00 iters/s
+redirects     [  82% ] 036/100 VUs  1m47.0s/2m10s  600.00 iters/s
+
+running (1m48.0s), 040/142 VUs, 62702 complete and 0 interrupted iterations
+auth_logins   [  83% ] 02/42 VUs    1m48.0s/2m10s  8.00 iters/s
+redirects     [  83% ] 038/100 VUs  1m48.0s/2m10s  600.00 iters/s
+
+running (1m49.0s), 038/142 VUs, 63312 complete and 0 interrupted iterations
+auth_logins   [  84% ] 01/42 VUs    1m49.0s/2m10s  8.00 iters/s
+redirects     [  84% ] 037/100 VUs  1m49.0s/2m10s  600.00 iters/s
+
+running (1m50.0s), 039/142 VUs, 63919 complete and 0 interrupted iterations
+auth_logins   [  85% ] 01/42 VUs    1m50.0s/2m10s  8.00 iters/s
+redirects     [  85% ] 038/100 VUs  1m50.0s/2m10s  600.00 iters/s
+
+running (1m51.0s), 039/142 VUs, 64527 complete and 0 interrupted iterations
+auth_logins   [  85% ] 02/42 VUs    1m51.0s/2m10s  8.00 iters/s
+redirects     [  85% ] 037/100 VUs  1m51.0s/2m10s  600.00 iters/s
+
+running (1m52.0s), 040/142 VUs, 65134 complete and 0 interrupted iterations
+auth_logins   [  86% ] 02/42 VUs    1m52.0s/2m10s  8.00 iters/s
+redirects     [  86% ] 038/100 VUs  1m52.0s/2m10s  600.00 iters/s
+
+running (1m53.0s), 040/142 VUs, 65742 complete and 0 interrupted iterations
+auth_logins   [  87% ] 02/42 VUs    1m53.0s/2m10s  8.00 iters/s
+redirects     [  87% ] 038/100 VUs  1m53.0s/2m10s  600.00 iters/s

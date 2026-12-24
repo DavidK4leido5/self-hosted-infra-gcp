@@ -1,0 +1,34 @@
+T-046 graph values captured from /dashboard/snapshot and the live dashboard
+
+Gateway phase (screenshot T-046-gateway-scale-up.png):
+  requests/sec 1499.4; peak pool CPU 67.5%; p95 latency 50 ms; error rate 0.00%.
+  ingress -> gateway edge: 1499.4 rps, p95 50 ms, 0.00% error.
+  gateway -> links edge:   1499.4 rps, p95 50 ms, 0.00% error.
+  gateway -> auth edge:    0.0 rps (no auth traffic in this phase).
+  event: gateway scale-up 1 -> 2, reason Average CPU 67.7% at or above 60% target.
+  new worker shortener-gateway-312595 (Booting), then Healthy with gateway CPU 37%,
+  requests/sec 1483.2, p95 47 ms, error 0.00% (screenshot capture).
+  scale-down later 2 -> 1 at 0.6% CPU; durationSec 69.
+  History peak over the captured 5 minutes: gateway CPU 67.9%, ingress-gateway 1539.4 rps,
+  gateway-links 1539.3 rps; p95 for those edges about 48 ms.
+
+Auth phase (screenshot T-046-auth-scale-up.png and T-046-auth-k6-partial.txt):
+  auth CPU 100% (pool 1 -> 2) while load was 8 logins/s plus 600 redirects/s.
+  auth edge current at snapshot: 5.9 rps, p95 9291 ms, error 35.58%.
+  gateway edge current: 395.9 rps, p95 5 ms, error 0.53%.
+  after two auth workers: auth workers healthy, desired 3 requested at 68.2% pool CPU.
+  gateway CPU was about 33% and links CPU about 15% during the auth phase.
+  Snapshot history peak auth CPU 100%; gateway peak 67.9% (leftover from gateway phase).
+  Note: self-heal rows near the auth events were derived from transient failed auth inserts
+  while desired=3 was quota-blocked, not real healthy-worker replacements. The controller
+  was restarted after stopping the load; auth then scaled 2 -> 1 at 0.1% CPU.
+
+Links phase (screenshot T-046-links-scale-up.png and T-046-links-k6.txt):
+  links pool peak CPU 65.22%; scale-up reason 63.5%; links requests/sec peak 5601.5;
+  links p95 latency peak 96.1 ms; worker count 3 -> 4; event at 10:16:52 local.
+  The load bypassed gateway directly to links:8082, so the HTTP edge panel and the
+  gateway-derived top request-rate read 0 in this window. The Prometheus CPU/latency
+  charts and the Running workers by pool chart show the links scale-up.
+  scale-down links 2 -> 1 at 0.4% CPU after the load stopped; durationSec 71.
+  The temporary pool_max_conns=16 setting was restored and the links worker restarted
+  before final state capture.

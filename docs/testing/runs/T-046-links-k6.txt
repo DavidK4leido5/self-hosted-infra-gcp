@@ -1,0 +1,352 @@
+﻿START=2026-12-24T10:15:31.5968156+08:00
+ssh : Warning: Permanently added '35.240.199.27' (ED25519) to the list of known hosts.
+At line:1 char:260
++ ... inks8.log"; ssh -i $key -o StrictHostKeyChecking=no -o UserKnownHosts ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Warning: Perman...of known hosts.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+
+     execution: local
+        script: /tmp/redirect.js
+        output: -
+
+     scenarios: (100.00%) 1 scenario, 1200 max VUs, 2m5s max duration (incl. graceful stop):
+              * redirects: Up to 5000.00 iterations/s for 1m35s over 3 stages (maxVUs: 300-1200, gracefulStop: 30s)
+
+
+running (0m00.8s), 0002/0300 VUs, 270 complete and 0 interrupted iterations
+redirects   [   1% ] 0002/0300 VUs  0m00.8s/1m35s  0463.03 iters/s
+
+running (0m01.8s), 0003/0300 VUs, 892 complete and 0 interrupted iterations
+redirects   [   2% ] 0003/0300 VUs  0m01.8s/1m35s  0783.43 iters/s
+
+running (0m02.8s), 0004/0300 VUs, 1834 complete and 0 interrupted iterations
+redirects   [   3% ] 0004/0300 VUs  0m02.8s/1m35s  1103.01 iters/s
+
+running (0m03.8s), 0005/0300 VUs, 3096 complete and 0 interrupted iterations
+redirects   [   4% ] 0005/0300 VUs  0m03.8s/1m35s  1423.01 iters/s
+
+running (0m04.8s), 0005/0300 VUs, 4679 complete and 0 interrupted iterations
+redirects   [   5% ] 0005/0300 VUs  0m04.8s/1m35s  1743.01 iters/s
+
+running (0m05.8s), 0005/0300 VUs, 6582 complete and 0 interrupted iterations
+redirects   [   6% ] 0005/0300 VUs  0m05.8s/1m35s  2063.00 iters/s
+
+running (0m06.8s), 0007/0300 VUs, 8804 complete and 0 interrupted iterations
+redirects   [   7% ] 0007/0300 VUs  0m06.8s/1m35s  2383.14 iters/s
+
+running (0m07.8s), 0007/0300 VUs, 11346 complete and 0 interrupted iterations
+redirects   [   8% ] 0007/0300 VUs  0m07.8s/1m35s  2703.00 iters/s
+
+running (0m08.8s), 0012/0300 VUs, 14208 complete and 0 interrupted iterations
+redirects   [   9% ] 0012/0300 VUs  0m08.8s/1m35s  3023.43 iters/s
+
+running (0m09.8s), 0009/0300 VUs, 17390 complete and 0 interrupted iterations
+redirects   [  10% ] 0009/0300 VUs  0m09.8s/1m35s  3343.01 iters/s
+
+running (0m10.8s), 0014/0300 VUs, 20888 complete and 0 interrupted iterations
+redirects   [  11% ] 0014/0300 VUs  0m10.8s/1m35s  3663.00 iters/s
+
+running (0m11.8s), 0011/0300 VUs, 24714 complete and 0 interrupted iterations
+redirects   [  12% ] 0011/0300 VUs  0m11.8s/1m35s  3983.02 iters/s
+
+running (0m12.8s), 0013/0300 VUs, 28857 complete and 0 interrupted iterations
+redirects   [  14% ] 0013/0300 VUs  0m12.8s/1m35s  4303.15 iters/s
+
+running (0m13.8s), 0011/0300 VUs, 33321 complete and 0 interrupted iterations
+redirects   [  15% ] 0011/0300 VUs  0m13.8s/1m35s  4623.06 iters/s
+
+running (0m14.8s), 0020/0300 VUs, 38101 complete and 0 interrupted iterations
+redirects   [  16% ] 0020/0300 VUs  0m14.8s/1m35s  4943.47 iters/s
+
+running (0m15.8s), 0013/0300 VUs, 43096 complete and 0 interrupted iterations
+redirects   [  17% ] 0014/0300 VUs  0m15.8s/1m35s  5000.00 iters/s
+
+running (0m16.8s), 0017/0300 VUs, 48095 complete and 0 interrupted iterations
+redirects   [  18% ] 0017/0300 VUs  0m16.8s/1m35s  5000.00 iters/s
+
+running (0m17.8s), 0021/0300 VUs, 52933 complete and 0 interrupted iterations
+redirects   [  19% ] 0021/0300 VUs  0m17.8s/1m35s  5000.00 iters/s
+
+running (0m18.8s), 0014/0300 VUs, 58096 complete and 0 interrupted iterations
+redirects   [  20% ] 0014/0300 VUs  0m18.8s/1m35s  5000.00 iters/s
+
+running (0m19.8s), 0037/0300 VUs, 63072 complete and 0 interrupted iterations
+redirects   [  21% ] 0037/0300 VUs  0m19.8s/1m35s  5000.00 iters/s
+
+running (0m20.8s), 0106/0300 VUs, 67902 complete and 0 interrupted iterations
+redirects   [  22% ] 0106/0300 VUs  0m20.8s/1m35s  5000.00 iters/s
+
+running (0m21.8s), 0016/0300 VUs, 73093 complete and 0 interrupted iterations
+redirects   [  23% ] 0016/0300 VUs  0m21.8s/1m35s  5000.00 iters/s
+
+running (0m22.8s), 0037/0300 VUs, 78072 complete and 0 interrupted iterations
+redirects   [  24% ] 0037/0300 VUs  0m22.8s/1m35s  5000.00 iters/s
+
+running (0m23.8s), 0033/0300 VUs, 83030 complete and 0 interrupted iterations
+redirects   [  25% ] 0033/0300 VUs  0m23.8s/1m35s  5000.00 iters/s
+
+running (0m24.8s), 0012/0300 VUs, 88098 complete and 0 interrupted iterations
+redirects   [  26% ] 0012/0300 VUs  0m24.8s/1m35s  5000.00 iters/s
+
+running (0m25.8s), 0092/0300 VUs, 93019 complete and 0 interrupted iterations
+redirects   [  27% ] 0092/0300 VUs  0m25.8s/1m35s  5000.00 iters/s
+
+running (0m26.8s), 0014/0300 VUs, 98094 complete and 0 interrupted iterations
+redirects   [  28% ] 0014/0300 VUs  0m26.8s/1m35s  5000.00 iters/s
+
+running (0m27.8s), 0136/0300 VUs, 102939 complete and 0 interrupted iterations
+redirects   [  29% ] 0136/0300 VUs  0m27.8s/1m35s  5000.00 iters/s
+
+running (0m28.8s), 0015/0300 VUs, 108095 complete and 0 interrupted iterations
+redirects   [  30% ] 0015/0300 VUs  0m28.8s/1m35s  5000.00 iters/s
+
+running (0m29.8s), 0079/0300 VUs, 112911 complete and 0 interrupted iterations
+redirects   [  31% ] 0079/0300 VUs  0m29.8s/1m35s  5000.00 iters/s
+
+running (0m30.8s), 0020/0300 VUs, 118095 complete and 0 interrupted iterations
+redirects   [  32% ] 0020/0300 VUs  0m30.8s/1m35s  5000.00 iters/s
+
+running (0m31.8s), 0019/0300 VUs, 123003 complete and 0 interrupted iterations
+redirects   [  34% ] 0019/0300 VUs  0m31.8s/1m35s  5000.00 iters/s
+
+running (0m32.8s), 0089/0300 VUs, 128021 complete and 0 interrupted iterations
+redirects   [  35% ] 0089/0300 VUs  0m32.8s/1m35s  5000.00 iters/s
+
+running (0m33.8s), 0018/0300 VUs, 133093 complete and 0 interrupted iterations
+redirects   [  36% ] 0018/0300 VUs  0m33.8s/1m35s  5000.00 iters/s
+
+running (0m34.8s), 0014/0300 VUs, 138053 complete and 0 interrupted iterations
+redirects   [  37% ] 0014/0300 VUs  0m34.8s/1m35s  5000.00 iters/s
+
+running (0m35.8s), 0017/0300 VUs, 143092 complete and 0 interrupted iterations
+redirects   [  38% ] 0017/0300 VUs  0m35.8s/1m35s  5000.00 iters/s
+
+running (0m36.8s), 0014/0300 VUs, 148096 complete and 0 interrupted iterations
+redirects   [  39% ] 0014/0300 VUs  0m36.8s/1m35s  5000.00 iters/s
+
+running (0m37.8s), 0021/0300 VUs, 153094 complete and 0 interrupted iterations
+redirects   [  40% ] 0021/0300 VUs  0m37.8s/1m35s  5000.00 iters/s
+
+running (0m38.8s), 0161/0300 VUs, 157952 complete and 0 interrupted iterations
+redirects   [  41% ] 0161/0300 VUs  0m38.8s/1m35s  5000.00 iters/s
+
+running (0m39.8s), 0125/0300 VUs, 162984 complete and 0 interrupted iterations
+redirects   [  42% ] 0125/0300 VUs  0m39.8s/1m35s  5000.00 iters/s
+
+running (0m40.8s), 0015/0300 VUs, 168096 complete and 0 interrupted iterations
+redirects   [  43% ] 0015/0300 VUs  0m40.8s/1m35s  5000.00 iters/s
+
+running (0m41.8s), 0013/0300 VUs, 173097 complete and 0 interrupted iterations
+redirects   [  44% ] 0013/0300 VUs  0m41.8s/1m35s  5000.00 iters/s
+
+running (0m42.8s), 0196/0300 VUs, 177915 complete and 0 interrupted iterations
+redirects   [  45% ] 0196/0300 VUs  0m42.8s/1m35s  5000.00 iters/s
+
+running (0m43.8s), 0000/0300 VUs, 183110 complete and 0 interrupted iterations
+redirects   [  46% ] 0000/0300 VUs  0m43.8s/1m35s  5000.00 iters/s
+
+running (0m44.8s), 0012/0300 VUs, 188096 complete and 0 interrupted iterations
+redirects   [  47% ] 0012/0300 VUs  0m44.8s/1m35s  5000.00 iters/s
+
+running (0m45.8s), 0018/0300 VUs, 193165 complete and 0 interrupted iterations
+redirects   [  48% ] 0018/0300 VUs  0m45.8s/1m35s  5000.00 iters/s
+
+running (0m46.8s), 0016/0300 VUs, 198095 complete and 0 interrupted iterations
+redirects   [  49% ] 0016/0300 VUs  0m46.8s/1m35s  5000.00 iters/s
+
+running (0m47.8s), 0014/0300 VUs, 203096 complete and 0 interrupted iterations
+redirects   [  50% ] 0014/0300 VUs  0m47.8s/1m35s  5000.00 iters/s
+
+running (0m48.8s), 0022/0300 VUs, 208100 complete and 0 interrupted iterations
+redirects   [  51% ] 0023/0300 VUs  0m48.8s/1m35s  5000.00 iters/s
+
+running (0m49.8s), 0001/0300 VUs, 213111 complete and 0 interrupted iterations
+redirects   [  52% ] 0001/0300 VUs  0m49.8s/1m35s  5000.00 iters/s
+
+running (0m50.8s), 0015/0300 VUs, 218095 complete and 0 interrupted iterations
+redirects   [  54% ] 0015/0300 VUs  0m50.8s/1m35s  5000.00 iters/s
+
+running (0m51.8s), 0176/0300 VUs, 222980 complete and 0 interrupted iterations
+redirects   [  55% ] 0176/0300 VUs  0m51.8s/1m35s  5000.00 iters/s
+
+running (0m52.8s), 0032/0300 VUs, 227930 complete and 0 interrupted iterations
+redirects   [  56% ] 0032/0300 VUs  0m52.8s/1m35s  5000.00 iters/s
+
+running (0m53.8s), 0014/0300 VUs, 233096 complete and 0 interrupted iterations
+redirects   [  57% ] 0014/0300 VUs  0m53.8s/1m35s  5000.00 iters/s
+
+running (0m54.8s), 0315/0321 VUs, 237724 complete and 0 interrupted iterations
+redirects   [  58% ] 0315/0321 VUs  0m54.8s/1m35s  5000.00 iters/s
+
+running (0m55.8s), 0351/0397 VUs, 242358 complete and 0 interrupted iterations
+redirects   [  59% ] 0351/0397 VUs  0m55.8s/1m35s  5000.00 iters/s
+
+running (0m56.8s), 0336/0411 VUs, 247236 complete and 0 interrupted iterations
+redirects   [  60% ] 0336/0411 VUs  0m56.8s/1m35s  5000.00 iters/s
+
+running (0m57.8s), 0245/0411 VUs, 252374 complete and 0 interrupted iterations
+redirects   [  61% ] 0245/0411 VUs  0m57.8s/1m35s  5000.00 iters/s
+
+running (0m58.8s), 0222/0411 VUs, 257412 complete and 0 interrupted iterations
+redirects   [  62% ] 0222/0411 VUs  0m58.8s/1m35s  5000.00 iters/s
+
+running (0m59.8s), 0298/0411 VUs, 262268 complete and 0 interrupted iterations
+redirects   [  63% ] 0298/0411 VUs  0m59.8s/1m35s  5000.00 iters/s
+
+running (1m00.8s), 0242/0432 VUs, 267286 complete and 0 interrupted iterations
+redirects   [  64% ] 0242/0432 VUs  1m00.8s/1m35s  5000.00 iters/s
+
+running (1m01.8s), 0286/0432 VUs, 272028 complete and 0 interrupted iterations
+redirects   [  65% ] 0286/0432 VUs  1m01.8s/1m35s  5000.00 iters/s
+
+running (1m02.8s), 0405/0441 VUs, 277059 complete and 0 interrupted iterations
+redirects   [  66% ] 0405/0441 VUs  1m02.8s/1m35s  5000.00 iters/s
+
+running (1m03.8s), 0313/0453 VUs, 281874 complete and 0 interrupted iterations
+redirects   [  67% ] 0313/0453 VUs  1m03.8s/1m35s  5000.00 iters/s
+
+running (1m04.8s), 0427/0453 VUs, 286764 complete and 0 interrupted iterations
+redirects   [  68% ] 0427/0453 VUs  1m04.8s/1m35s  5000.00 iters/s
+
+running (1m05.8s), 0257/0461 VUs, 291493 complete and 0 interrupted iterations
+redirects   [  69% ] 0257/0461 VUs  1m05.8s/1m35s  5000.00 iters/s
+
+running (1m06.8s), 0507/0516 VUs, 296196 complete and 0 interrupted iterations
+redirects   [  70% ] 0507/0516 VUs  1m06.8s/1m35s  5000.00 iters/s
+
+running (1m07.8s), 0182/0536 VUs, 301123 complete and 0 interrupted iterations
+redirects   [  71% ] 0182/0536 VUs  1m07.8s/1m35s  5000.00 iters/s
+
+running (1m08.8s), 0282/0536 VUs, 306026 complete and 0 interrupted iterations
+redirects   [  72% ] 0282/0536 VUs  1m08.8s/1m35s  5000.00 iters/s
+
+running (1m09.8s), 0493/0540 VUs, 310793 complete and 0 interrupted iterations
+redirects   [  74% ] 0493/0540 VUs  1m09.8s/1m35s  5000.00 iters/s
+
+running (1m10.8s), 0300/0545 VUs, 315970 complete and 0 interrupted iterations
+redirects   [  75% ] 0300/0545 VUs  1m10.8s/1m35s  5000.00 iters/s
+
+running (1m11.8s), 0197/0545 VUs, 321073 complete and 0 interrupted iterations
+redirects   [  76% ] 0197/0545 VUs  1m11.8s/1m35s  5000.00 iters/s
+
+running (1m12.8s), 0283/0545 VUs, 325998 complete and 0 interrupted iterations
+redirects   [  77% ] 0283/0545 VUs  1m12.8s/1m35s  5000.00 iters/s
+
+running (1m13.8s), 0320/0545 VUs, 330950 complete and 0 interrupted iterations
+redirects   [  78% ] 0320/0545 VUs  1m13.8s/1m35s  5000.00 iters/s
+
+running (1m14.8s), 0336/0545 VUs, 335930 complete and 0 interrupted iterations
+redirects   [  79% ] 0336/0545 VUs  1m14.8s/1m35s  5000.00 iters/s
+
+running (1m15.8s), 0252/0545 VUs, 341018 complete and 0 interrupted iterations
+redirects   [  80% ] 0252/0545 VUs  1m15.8s/1m35s  5000.00 iters/s
+
+running (1m16.8s), 0374/0545 VUs, 345895 complete and 0 interrupted iterations
+redirects   [  81% ] 0374/0545 VUs  1m16.8s/1m35s  5000.00 iters/s
+
+running (1m17.8s), 0313/0545 VUs, 350956 complete and 0 interrupted iterations
+redirects   [  82% ] 0313/0545 VUs  1m17.8s/1m35s  5000.00 iters/s
+
+running (1m18.8s), 0176/0545 VUs, 356094 complete and 0 interrupted iterations
+redirects   [  83% ] 0176/0545 VUs  1m18.8s/1m35s  5000.00 iters/s
+
+running (1m19.8s), 0192/0545 VUs, 361078 complete and 0 interrupted iterations
+redirects   [  84% ] 0192/0545 VUs  1m19.8s/1m35s  5000.00 iters/s
+
+running (1m20.8s), 0165/0545 VUs, 365891 complete and 0 interrupted iterations
+redirects   [  85% ] 0165/0545 VUs  1m20.8s/1m35s  5000.00 iters/s
+
+running (1m21.8s), 0300/0545 VUs, 370972 complete and 0 interrupted iterations
+redirects   [  86% ] 0300/0545 VUs  1m21.8s/1m35s  5000.00 iters/s
+
+running (1m22.8s), 0312/0545 VUs, 375956 complete and 0 interrupted iterations
+redirects   [  87% ] 0312/0545 VUs  1m22.8s/1m35s  5000.00 iters/s
+
+running (1m23.8s), 0317/0545 VUs, 380956 complete and 0 interrupted iterations
+redirects   [  88% ] 0317/0545 VUs  1m23.8s/1m35s  5000.00 iters/s
+
+running (1m24.8s), 0244/0545 VUs, 386030 complete and 0 interrupted iterations
+redirects   [  89% ] 0244/0545 VUs  1m24.8s/1m35s  5000.00 iters/s
+
+running (1m25.8s), 0050/0545 VUs, 391056 complete and 0 interrupted iterations
+redirects   [  90% ] 0050/0545 VUs  1m25.8s/1m35s  4595.93 iters/s
+
+running (1m26.8s), 0012/0545 VUs, 395445 complete and 0 interrupted iterations
+redirects   [  91% ] 0012/0545 VUs  1m26.8s/1m35s  4107.13 iters/s
+
+running (1m27.8s), 0011/0545 VUs, 399316 complete and 0 interrupted iterations
+redirects   [  92% ] 0011/0545 VUs  1m27.8s/1m35s  3616.05 iters/s
+
+running (1m28.8s), 0012/0545 VUs, 402679 complete and 0 interrupted iterations
+redirects   [  94% ] 0012/0545 VUs  1m28.8s/1m35s  3127.16 iters/s
+
+running (1m29.8s), 0007/0545 VUs, 405566 complete and 0 interrupted iterations
+redirects   [  95% ] 0007/0545 VUs  1m29.8s/1m35s  2637.01 iters/s
+
+running (1m30.8s), 0006/0545 VUs, 407959 complete and 0 interrupted iterations
+redirects   [  96% ] 0006/0545 VUs  1m30.8s/1m35s  2147.23 iters/s
+
+running (1m31.8s), 0004/0545 VUs, 409862 complete and 0 interrupted iterations
+redirects   [  97% ] 0004/0545 VUs  1m31.8s/1m35s  1657.60 iters/s
+
+running (1m32.8s), 0004/0545 VUs, 411276 complete and 0 interrupted iterations
+redirects   [  98% ] 0004/0545 VUs  1m32.8s/1m35s  1167.01 iters/s
+
+running (1m33.8s), 0002/0545 VUs, 412199 complete and 0 interrupted iterations
+redirects   [  99% ] 0002/0545 VUs  1m33.8s/1m35s  0677.74 iters/s
+
+running (1m34.8s), 0001/0545 VUs, 412633 complete and 0 interrupted iterations
+redirects   [ 100% ] 0001/0545 VUs  1m34.8s/1m35s  0187.05 iters/s
+
+
+  █ THRESHOLDS 
+
+    http_req_duration
+    ✓ 'p(95)<500' p(95)=82.15ms
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 825318  8687.224707/s
+    checks_succeeded...: 100.00% 825318 out of 825318
+    checks_failed......: 0.00%   0 out of 825318
+
+    ✓ redirect status is 302
+    ✓ location is expected
+
+    HTTP
+    http_req_duration..............: avg=26.84ms min=1.77ms med=12.84ms max=288.97ms p(90)=65.81ms p(95)=82.15ms p(99)=124.24ms
+      { expected_response:true }...: avg=26.84ms min=1.77ms med=12.84ms max=288.97ms p(90)=65.81ms p(95)=82.15ms p(99)=124.24ms
+    http_req_failed................: 0.00%  0 out of 412659
+    http_reqs......................: 412659 4343.612354/s
+
+    EXECUTION
+    dropped_iterations.............: 1840   19.367678/s
+    iteration_duration.............: avg=26.97ms min=1.88ms med=12.96ms max=289.05ms p(90)=65.97ms p(95)=82.4ms  p(99)=124.41ms
+    iterations.....................: 412659 4343.612354/s
+    vus............................: 1      min=1           max=508
+    vus_max........................: 545    min=300         max=545
+
+    NETWORK
+    data_received..................: 80 MB  843 kB/s
+    data_sent......................: 32 MB  339 kB/s
+
+
+
+
+running (1m35.0s), 0000/0545 VUs, 412659 complete and 0 interrupted iterations
+redirects ✓ [ 100% ] 0000/0545 VUs  1m35s  0102.39 iters/s
+EXIT=0
+END=2026-12-24T10:17:08.2897035+08:00

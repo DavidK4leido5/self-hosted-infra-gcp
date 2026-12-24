@@ -207,6 +207,23 @@ limits and deferred improvements:
   planned latency comparison with gRPC is still a future test.
 - **Worker minimum.** Pools at `min=1` have a one-VM outage gap during
   self-heal; raising `min` would trade cost for availability.
+- **GCP quota for multi-pool autoscaling.** The project default is 12 global
+  `CPUS_ALL_REGIONS` and 8 instances. The baseline uses 9 CPU quota units and 6
+  instances, so only one extra `e2-standard-2` fits at a time. Reaching the
+  configured maxima (4 gateway, 3 auth, 4 links) needs 28 CPU units and 14
+  instances. A Cloud Quotas request for 32 CPUs / 16 instances was granted only
+  the defaults (12 / 8). Raise both limits before relying on simultaneous
+  scale-out.
+- **Links DB connection pool and the CPU autoscaling signal.** `pgxpool` defaults
+  to `max(4, NumCPU) = 4` connections per links worker. At about 1.4k direct
+  redirects/s that produced about 1 s p95 while host CPU stayed near 28%, below
+  the 60% target. Tuning `pool_max_conns` against the Neon connection budget, or
+  adding a latency/queue-based signal for DB-bound services, is the next step.
+  The k6 test used `pool_max_conns=16` temporarily and restored it.
+- **Dashboard event fidelity and history.** The collector derives events from
+  status samples, so quota-failed transient inserts can look like self-heal rows;
+  its history window is five minutes. Annotate failed creates and keep a longer
+  or exportable history before using the graph for a multi-phase campaign.
 
 A production step would use a controller-managed ingress pool or managed
 instance group, automatic certificate renewal, and a leader-elected controller.
@@ -317,6 +334,23 @@ valid link code, and set `TARGET_URL` if the link does not target
 
     k6 run -e BASE_URL=https://<anycast-ip>.sslip.io -e CODE=<code> -e MODE=constant -e RATE=10 -e DURATION=20s loadtest/redirect.js
     k6 run -e BASE_URL=https://<anycast-ip>.sslip.io -e CODE=<code> -e MODE=ramp -e RAMP_TO=120 -e RAMP_UP=30s -e HOLD=45s -e RAMP_DOWN=20s loadtest/redirect.js
+
+`loadtest/autoscale.js` is the mixed public-path test used for the dashboard
+scale-up report: redirects go ingress -> gateway -> links, and valid logins go
+ingress -> gateway -> auth (Argon2id). Set `REDIRECT_TO=0` or `LOGIN_TO=0` to
+disable one scenario. The scripts use arrival-rate scenarios and can be sized
+with `RAMP_UP`, `HOLD`, `RAMP_DOWN`, `PRE_VUS_*`, and `MAX_VUS_*`:
+
+    k6 run -e BASE_URL=https://<anycast-ip>.sslip.io -e CODE=<code> -e EMAIL=<admin-email> -e PASSWORD=<admin-password> -e REDIRECT_TO=1500 -e LOGIN_TO=0 -e RAMP_UP=20s -e HOLD=140s -e RAMP_DOWN=15s loadtest/autoscale.js
+    k6 run -e BASE_URL=https://<anycast-ip>.sslip.io -e CODE=<code> -e EMAIL=<admin-email> -e PASSWORD=<admin-password> -e REDIRECT_TO=0 -e LOGIN_TO=8 -e RAMP_UP=10s -e HOLD=110s -e RAMP_DOWN=10s loadtest/autoscale.js
+
+The 2026-12-24 run is documented in
+[docs/testing/runs/T-046-autoscale-report.md](docs/testing/runs/T-046-autoscale-report.md).
+Gateway, auth, and links each scaled 1 -> 2 and back. Two constraints shaped the
+run: the project quota allows only one extra e2-standard-2 at a time, so the
+phases were sequential, and links needed a temporary `pool_max_conns=16` to get
+above 60% CPU under redirect load. The temporary setting and temporary loadgen
+VM were removed; the stack was left up at the six-VM baseline.
 
 For the local stack, use `-e BASE_URL=http://127.0.0.1:8080`. The ramp scenario
 starts at 5 requests/second, climbs to 120 requests/second, holds, and ramps
