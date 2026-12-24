@@ -106,7 +106,7 @@ func (b BootstrapConfig) ServiceBootstrapScript(pool string, port int) (string, 
 			envLine("COOKIE_SECURE", strconv.FormatBool(b.CookieSecure)),
 		)
 	case "links":
-		envLines = append(envLines, envLine("DATABASE_URL", b.DatabaseURL))
+		envLines = append(envLines, envLine("DATABASE_URL", linksDatabaseURL(b.DatabaseURL)))
 	}
 
 	sidecarSetup := ""
@@ -125,6 +125,19 @@ func (b BootstrapConfig) ServiceBootstrapScript(pool string, port int) (string, 
 		"{{SIDECAR_SETUP}}", sidecarSetup,
 	).Replace(serviceBootstrapTemplate)
 	return script, nil
+}
+
+// linksDatabaseURL gives each links worker a larger pgx pool than pgx's
+// default of four connections, so redirect throughput is not connection-bound.
+func linksDatabaseURL(dsn string) string {
+	u, err := url.Parse(dsn)
+	if err != nil {
+		return dsn
+	}
+	query := u.Query()
+	query.Set("pool_max_conns", "16")
+	u.RawQuery = query.Encode()
+	return u.String()
 }
 
 // xdsHost is the manager's private host for a gateway sidecar's xDS cluster.

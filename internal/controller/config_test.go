@@ -37,6 +37,8 @@ func TestConfigValidationRejectsBadPools(t *testing.T) {
 		func(c *Config) { c.Pools[0].Port = 0 },
 		func(c *Config) { c.Pools[0].Max = 0 },
 		func(c *Config) { c.Pools[0].MachineType = "" },
+		func(c *Config) { c.Pools[0].TargetCPUPercent = -1 },
+		func(c *Config) { c.Pools[0].TargetCPUPercent = 101 },
 		func(c *Config) { c.Pools = append(c.Pools, c.Pools[0]) },
 		func(c *Config) { c.CooldownSeconds = -1 },
 	}
@@ -47,5 +49,24 @@ func TestConfigValidationRejectsBadPools(t *testing.T) {
 		if err := cfg.Validate(); err == nil {
 			t.Errorf("case %d: invalid config accepted", i)
 		}
+	}
+}
+
+func TestPoolTargetOverridesGlobalTarget(t *testing.T) {
+	cfg := Config{
+		TargetCPUPercent: 60,
+		Pools: []PoolConfig{
+			{Name: "gateway"},
+			{Name: "links", TargetCPUPercent: 25},
+		},
+	}
+	if got := cfg.TargetCPUPercentFor(cfg.Pools[0]); got != 60 {
+		t.Fatalf("gateway target = %v, want global 60", got)
+	}
+	if got := cfg.TargetCPUPercentFor(cfg.Pools[1]); got != 25 {
+		t.Fatalf("links target = %v, want 25", got)
+	}
+	if got := cfg.ScaleDownThresholdFor(cfg.Pools[1]); got != 12.5 {
+		t.Fatalf("links scale-down threshold = %v, want 12.5", got)
 	}
 }

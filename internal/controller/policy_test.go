@@ -103,6 +103,20 @@ func TestEvaluateScaleMidBandResetsStreak(t *testing.T) {
 	}
 }
 
+func TestEvaluateScaleUsesPerPoolTarget(t *testing.T) {
+	cfg := Config{TargetCPUPercent: 60, ScaleUpSamples: 1, ScaleDownSamples: 1, CooldownSeconds: 0}
+	pool := &PoolState{
+		Config:      PoolConfig{Name: "links", Min: 1, Max: 2, TargetCPUPercent: 25},
+		Desired:     1,
+		Initialized: true,
+		CPU:         cpuPtr(26),
+	}
+	markReady(pool, 1)
+	if got := evaluateScale(cfg, pool, time.Unix(3000, 0)); got != 1 || pool.Desired != 2 {
+		t.Fatalf("26%% CPU should scale links at its 25%% target: action=%d desired=%d", got, pool.Desired)
+	}
+}
+
 func TestEvaluateScaleNeedsInitializedPool(t *testing.T) {
 	cfg := Config{TargetCPUPercent: 60, ScaleUpSamples: 1, ScaleDownSamples: 1}
 	pool := &PoolState{Config: PoolConfig{Min: 1, Max: 2}, Desired: 1, CPU: cpuPtr(99)}

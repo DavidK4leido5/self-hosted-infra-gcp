@@ -34,7 +34,7 @@ gateway worker, and one links worker.
 | --- | --- | --- | --- |
 | 1 | `bash showcase/01-gateway.sh` | about 3 min (`20s` ramp, `140s` hold, `15s` ramp down) | Reset, then `run.sh gateway`: 1,500 redirects/s through ingress -> gateway -> links. The clean gateway-only autoscale scene. |
 | 2 | `bash showcase/02-selfheal.sh` | about 2 min when recovery is prompt (`110s` k6; probe waits up to `180s`) | Reset, then `run.sh selfheal` (links pool): 50 redirects/s, deletes the only links worker 8s in, watches for the outage and replacement. |
-| 3 | `bash showcase/03-default.sh` | about 2m35s (`20s` ramp, `120s` hold, `15s` ramp down) | Reset, then `run.sh default`: 1,500 redirects/s through gateway and links, with no login traffic. |
+| 3 | `bash showcase/03-default.sh` | about 5m35s (`1500` rps for 150s, then `2600` rps for 120s; `20s` and `30s` ramps; `15s` ramp down) | Reset, then `run.sh default`: two-stage redirect load through gateway and links, with no login traffic and both pools capped at two. |
 
 ### Scene 1: gateway autoscale
 
@@ -68,53 +68,55 @@ deleted on purpose and redirects fail until the controller replaces it. The
 self-heal path is unchanged by the auth removal. The `selfheal gateway` pool
 option exists but has not been run.
 
-### Scene 3: default gateway+links showcase
+### Scene 3: default capped gateway+links showcase
 
-`run.sh default` (and the no-argument `run.sh`) now runs `loadtest/autoscale.js`
-at 1,500 redirects/s with `LOGIN_TO=0`, no admin credentials, a 20s ramp, 120s
-hold, and 15s ramp down. It drives ingress -> gateway -> links only; there is
-no auth traffic.
+`run.sh default` (and the no-argument `run.sh`) runs `loadtest/autoscale.js` at
+1,500 redirects/s for 150s, then 2,600 redirects/s for 120s, with `LOGIN_TO=0`,
+no admin credentials, a 20s ramp, a 30s stage ramp, and a 15s ramp down. It
+drives ingress -> gateway -> links only; there is no auth traffic. The
+preallocated VU count is 400 and the maximum is 2,000. Both pools have a
+maximum of two workers.
 
-Watch the dashboard for gateway CPU crossing 60%, Pool events showing
-`Scale up Gateway 1 -> 2`, and the HTTP edges `Ingress -> Gateway` and
-`Gateway -> Links` at about 1,500 rps with near 0% errors. Auth lanes, cards,
-legends, charts, and the `Gateway -> Auth` edge are absent. Links stays at
-desired=1. After load stops, gateway scales back to 1; the next reset waits for
-that.
+Watch both pools scale 1 -> 2: gateway crosses 60%, and links crosses its 20%
+target after it receives the larger pool. In stage 2, gateway CPU sits at about
+60-62% with two workers; because the maximum is 2, it does not scale again. The
+HTTP edges `Ingress -> Gateway` and `Gateway -> Links` carry the 1,500 and 2,600
+rps stages with near-zero errors. Auth lanes, cards, legends, charts, and the
+`Gateway -> Auth` edge are absent.
+
+T-049 numbers: 633,509 requests, 0 failed, 100% of 1,267,018 checks, average
+1,890.74 rps, p95 76.61 ms, 15 dropped iterations, max VUs 219 of 2,000 allowed;
+gateway scale-up at 67.2% CPU (new worker healthy after 105s), links scale-up at
+25.2% CPU (new worker healthy after 47s); both returned to 1 after load. See
+[T-049-default-capped-pools-report.md](../docs/testing/runs/T-049-default-capped-pools-report.md).
 
 T-048 is historical: it ran the old default (1,500 redirects/s plus 2 logins/s)
-on the full three-pool topology. Its numbers (206,969 requests at 1,334.82/s,
-0.00% failed, 413,646 of 413,646 checks passed, avg 62.93 ms, p95 75.14 ms,
-p99 88.58 ms, 97 dropped iterations, 2m35s; gateway CPU 67.49%, auth 30.99%,
-links 27.85%; edge peaks ingress-gateway 1,502 rps, gateway-auth 2.0 rps,
-gateway-links 1,500 rps) are not the expected output of a reduced run, which
-sends no logins.
+on the full three-pool topology. Its numbers are not the expected output of a
+reduced run. See
+[T-048-default-showcase-report.md](../docs/testing/runs/T-048-default-showcase-report.md).
 
-Known limit: under the current default, gateway scales 1 -> 2 but links stays
-at 1. Links CPU was about 28% at 1,500 redirects/s in the earlier measurement,
-below the 60% target, so the public 1,500 rps path alone does not trigger links
-autoscaling. Links 1 -> 2 needs a direct top-up on the links pool or more
-redirect load; links-scale evidence remains T-046, which used a temporary load
-generator and a test-only `pool_max_conns=16`, both removed afterward.
+Known limit: the 20% links target and `pool_max_conns=16` were added because
+the default pool of four connections capped throughput near 1,500 rps while
+links CPU stayed around 28%. Links is DB-bound, so its CPU target is lower than
+gateway's. The cap of two workers per pool is intentional; sustained CPU above
+target does not create a third worker.
 
 ## Quota, reset, and containment
 
-- Quota is CPUS_ALL_REGIONS 12 and INSTANCES 8. With auth not deployed, the
-  baseline uses 7 CPU quota units and 5 instances across 5 VMs. Adding one
-  worker to gateway and links (gateway 2 + links 2) needs 4 more CPU units and
-  2 more instances: 11 CPU units and 7 instances, within 12 / 8. The
-  full-topology arithmetic still applies if auth is restored: a three-pool
-  baseline uses 9 CPU units and 6 instances, +1 worker on each pool needs
-  15 / 9, and the configured maxima (gateway 4, auth 3, links 4) need 25 / 14.
-  A Cloud Quotas preference for 32 CPUs / 16 instances was granted only the
-  defaults (12 / 8); later 15 CPU / 9 instance and 25 CPU / 14 instance
-  preferences were denied.
-- Reset restarts the controller to clear the dashboard's five-minute history
-  and events. It does not change VMs, pool sizes, or the controller code. Only
-  the dashboard state is cleared.
-- Scenes do not add load generators or change service settings. T-046's links
-  scale-up used a temporary VPC load generator and a test-only
-  `pool_max_conns=16` on links; both were removed afterward.
+- Quota is CPUS_ALL_REGIONS 12 and INSTANCES 8; regional CPUS 32 is not the
+  binding limit. With auth not deployed, the baseline uses 7 CPU quota units
+  and 5 instances across 5 VMs. Both pool maxima are now 2, so gateway 2 +
+  links 2 uses 11 CPU units and 7 instances. A third worker would need 13 CPU
+  units, so the quota also forbids it. Full three-pool quota arithmetic and the
+  old maxima (gateway 4, auth 3, links 4) are historical.
+- Reset waits for the reduced baseline, then calls the loopback-only
+  `POST /dashboard/reset` endpoint through SSH on the manager. It clears
+  history, events, and logs without restarting the controller or dropping xDS
+  streams. It does not change VMs, pool sizes, or controller code.
+- Scenes do not add load generators or change service settings. Links now
+  receives `pool_max_conns=16` from the controller bootstrap and has a 20%
+  per-pool target. Gateway uses the global 60% target. T-046's direct links
+  scale-up used a temporary VPC load generator; that was removed afterward.
 - `bash infra/gcp/down.sh` tears the stack down. The stack is left up at the
   baseline between scenes.
 - No credentials are printed; the launcher reads the local admin credential

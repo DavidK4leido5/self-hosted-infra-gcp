@@ -98,7 +98,7 @@ A four-part walkthrough of the build, the infrastructure decisions, and the test
 
 ### 2.6 Auth is its own episode
 
-**Visual:** Architecture diagram with auth greyed out; dashboard showing 2 of 8 workers. Repo still shows auth code.
+**Visual:** Architecture diagram with auth greyed out; dashboard showing 2 of 4 workers. Repo still shows auth code.
 
 **VO:** One thing to flag: auth isn't deployed in the live build for this recording. We removed its pool to stay inside the GCP CPU quota, so this run is gateway and links only, and auth gets its own video.
 
@@ -148,9 +148,9 @@ A four-part walkthrough of the build, the infrastructure decisions, and the test
 
 ### 3.6 Manager: scaling and healing policy
 
-**Visual:** Policy diagram: 60 percent target, three samples up, six down, cooldown 30 seconds, drain 10 seconds; then a separate health-probe path.
+**Visual:** Policy diagram: gateway 60 percent target, links 20 percent target; three samples up, six down, cooldown 30 seconds, drain 10 seconds; then a separate health-probe path.
 
-**VO:** Autoscaling uses average pool CPU with a 60 percent target: three ten-second samples up, six down, a 30-second cooldown, and a ten-second drain, because a new gateway takes around 100 seconds to become healthy and we don't want the pool to flap. Self-healing is separate: if a worker stays unhealthy past its grace period, the controller creates a replacement and drains the bad one, regardless of CPU.
+**VO:** Autoscaling uses average pool CPU with a 60 percent target for gateway and a 20 percent target for links: three ten-second samples up, six down, a 30-second cooldown, and a ten-second drain, because a new gateway takes around 100 seconds to become healthy and we don't want the pool to flap. Self-healing is separate: if a worker stays unhealthy past its grace period, the controller creates a replacement and drains the bad one, regardless of CPU.
 
 ### 3.7 Manager: observability
 
@@ -180,7 +180,7 @@ A four-part walkthrough of the build, the infrastructure decisions, and the test
 
 **Visual:** Gateway VM highlighted: gateway Go process plus local Envoy sidecar; sidecar on localhost; private IP; e2-standard-2.
 
-**VO:** The lowest layer is the gateway pool: e2-standard-2 VMs, one to four, each running the gateway service plus a local Envoy sidecar on localhost. The sidecar isn't a separate VM; it's a container next to the gateway on the same host, and workers have no public IPs.
+**VO:** The lowest layer is the gateway pool: e2-standard-2 VMs, one to two, each running the gateway service plus a local Envoy sidecar on localhost. The sidecar isn't a separate VM; it's a container next to the gateway on the same host, and workers have no public IPs.
 
 ### 3.12 Gateway: what the app routes
 
@@ -268,9 +268,9 @@ A four-part walkthrough of the build, the infrastructure decisions, and the test
 
 ### 4.8 What we actually record
 
-**Visual:** Current five-VM stack and 2 of 8 dashboard; auth pool removed from config while auth source remains.
+**Visual:** Current five-VM stack and 2 of 4 dashboard; auth pool removed from config while auth source remains.
 
-**VO:** For this recording we cut auth from the live topology and kept gateway and links, which is why the dashboard shows two workers out of eight. It was the cleanest way to show autoscaling and self-healing inside the quota we had.
+**VO:** For this recording we cut auth from the live topology and kept gateway and links, which is why the dashboard shows two workers out of four. It was the cleanest way to show autoscaling and self-healing inside the quota we had.
 
 ### 4.9 Closing
 
@@ -303,9 +303,10 @@ A four-part walkthrough of the build, the infrastructure decisions, and the test
 
 ## Fact sheet for the edit
 
+- Capped default (T-049): 1,500 then 2,600 redirects per second; 633,509 requests, 0 failed, p95 76.61 ms; gateway and links both scaled 1 to 2; at 2,600 rps gateway held about 60.6 to 62.3 percent CPU at the two-worker cap.
 - Gateway test: 1,500 redirects per second, 236,638 requests, 0 failures, p95 about 102 ms, gateway CPU about 67.5 percent, scale 1 to 2, post-scale CPU about 37 percent.
 - Full-stack default (earlier three-pool run): 1,500 redirects per second plus 2 logins per second, 206,969 requests, 0 failures, p95 75.14 ms, gateway 1 to 2, auth 30.99 percent CPU, links 27.85 percent CPU.
 - Self-heal: 50 redirects per second, 5,501 requests, first 503 after 5 seconds, 302 restored after 100 seconds, 95-second observed outage, 87.16 percent failed requests, replacement links worker, self-heal event.
 - Links direct load: default pool of 4 connections plateaued around 1,400 rps at p95 near 1 second with CPU near 28 percent. With pool of 16: 4,343.6 rps, 0 failures, p95 82.15 ms, plus a 1,100 rps manager top-up that pushed CPU peak to 65.2 percent and triggered scale 1 to 2; setting restored afterward.
 - Auth (optional teaser): 8 logins per second, one worker at 100 percent CPU, two workers at 68.2 percent, third blocked by quota, about 35.6 percent gateway-to-auth errors at the snapshot.
-- Quota: full topology baseline 9 CPU units and 6 instances; limit 12 CPU units and 8 instances; reduced showcase baseline 7 CPU units and 5 instances; configured maxima 25 CPU units and 14 instances.
+- Quota: global CPUS_ALL_REGIONS limit 12 and 8 instances; regional CPUS 32 is not binding. Reduced showcase baseline 7 CPU units and 5 instances; both pools are capped at 2, so gateway 2 + links 2 uses 11 CPU units and 7 instances. A third worker would need 13. Historical full-topology baseline 9 / 6; old configured maxima 25 / 14.

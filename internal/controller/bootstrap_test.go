@@ -72,6 +72,9 @@ func TestServiceBootstrapScripts(t *testing.T) {
 	if !strings.Contains(links, "DATABASE_URL=") || !strings.Contains(links, "/artifacts/links") {
 		t.Error("links script missing DB or artifact URL")
 	}
+	if !strings.Contains(links, "pool_max_conns=16") {
+		t.Error("links script should size its pgx pool to 16 connections")
+	}
 }
 
 func TestWorkerStartupScript(t *testing.T) {

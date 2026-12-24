@@ -224,31 +224,29 @@ limits and deferred improvements:
   planned latency comparison with gRPC is still a future test.
 - **Worker minimum.** Pools at `min=1` have a one-VM outage gap during
   self-heal; raising `min` would trade cost for availability.
-- **GCP quota and reduced-topology headroom.** The project default is 12 global
-  `CPUS_ALL_REGIONS` and 8 instances. With auth not deployed, the current
-  baseline uses 5 VMs, 7 CPU quota units, and 5 instances, leaving room for
-  gateway 2 + links 2: 2 more workers add 4 CPU units and 2 instances, reaching
-  11 CPU units and 7 instances, within 12 / 8. The full three-pool arithmetic is
-  historical: the baseline uses 9 CPU quota units and 6 instances, so only one
-  extra `e2-standard-2` fits at a time. Scaling all three pools by one worker
-  each needs 15 CPU units and 9 instances; reaching the configured maxima
-  (4 gateway, 3 auth, 4 links) needs 25 CPU units and 14 instances. A Cloud
-  Quotas preference for 32 CPUs / 16 instances was granted only the defaults
-  (12 / 8); later 15 CPU / 9 instance and 25 CPU / 14 instance preferences were
-  also denied. Raise both limits before relying on simultaneous three-pool
-  scale-out or reaching the configured maxima.
-- **Links DB connection pool and the CPU autoscaling signal.** `pgxpool` defaults
-  to `max(4, NumCPU) = 4` connections per links worker. At about 1.4k direct
-  redirects/s that produced about 1 s p95 while host CPU stayed near 28%, below
-  the 60% target. Tuning `pool_max_conns` against the Neon connection budget, or
-  adding a latency/queue-based signal for DB-bound services, is the next step.
-  The k6 test used `pool_max_conns=16` temporarily and restored it.
-- **Reduced-topology default and links scale-up.** In the current gateway+links
-  showcase, the default 1,500 redirects/s run scales gateway 1 -> 2 but leaves
-  links at 1; links CPU is about 28% at that rate. The reduced baseline has
-  quota headroom for gateway 2 + links 2, but the public 1,500 rps path alone
-  does not reach links' 60% target. Links 1 -> 2 needs a direct top-up on the
-  links pool or more redirect load.
+- **GCP quota and the two-worker cap.** The binding project limit is global
+  `CPUS_ALL_REGIONS` 12, with 8 instances; regional `CPUS` 32 is not the limit.
+  The reduced baseline uses 7 CPU quota units and 5 instances across 5 VMs.
+  Both pools now have `max: 2`: gateway 2 + links 2 adds 4 CPU units and 2
+  instances, for 11 CPU units and 7 instances. That is the designed ceiling.
+  A third worker would need 13 CPU units and is not allowed by the quota.
+  Full three-pool quota arithmetic is historical: the baseline used 9 CPU
+  units and 6 instances; one extra worker per pool needed 15 / 9 and the old
+  maxima (gateway 4, auth 3, links 4) needed 25 / 14. Cloud Quotas preferences
+  for 32 CPUs / 16 instances, 15 / 9, 25 / 14, and 13 CPUs were not granted.
+- **Links DB connection pool and per-pool CPU target.** Links workers now get
+  `pool_max_conns=16` in `DATABASE_URL` from the controller bootstrap, so
+  redirect throughput is no longer capped by pgx's default of four connections.
+  Gateway keeps the global 60% CPU target; links overrides it to 20% because a
+  DB-bound links worker sits well below 60% CPU until it is already queueing.
+  The per-pool target is read from `pools.json`.
+- **Capped default test.** The default is now a two-stage public load: 1,500
+  redirects/s for 150s, then 2,600 redirects/s for 120s. Gateway scales 1 -> 2
+  and links scales 1 -> 2; both pools stay at their max of 2. At 2,600 rps
+  gateway holds about 60-62% CPU without a third worker, and the k6 thresholds
+  pass. T-049 is the evidence. T-048 is historical: it ran the old 1,500
+  redirects/s + 2 logins/s default on the full three-pool topology and did not
+  exercise links scaling.
 - **Dashboard event fidelity and history.** The collector derives events from
   status samples, so quota-failed transient inserts can look like self-heal rows;
   its history window is five minutes. Annotate failed creates and keep a longer
@@ -364,7 +362,7 @@ From Git Bash, `loadtest/run.sh` wraps the k6 tests and the GCP lookups they
 need:
 
     bash loadtest/run.sh              # default gateway+links showcase
-    bash loadtest/run.sh default      # 1,500 redirects/s, no logins, about 2m35s
+    bash loadtest/run.sh default      # 1,500 then 2,600 redirects/s, about 5m35s
     bash loadtest/run.sh gateway      # gateway-only autoscale test, 1,500 redirects/s
     bash loadtest/run.sh smoke        # short redirect smoke test, 30 rps for 20s
     bash loadtest/run.sh auth         # auth-only login test (needs the full auth pool)
@@ -373,29 +371,27 @@ need:
     bash loadtest/run.sh reset        # clear dashboard history/events, no VM changes
     bash loadtest/run.sh help
 
-Default (no argument) is the gateway+links showcase for the reduced topology:
-`loadtest/autoscale.js` at 1,500 redirects/s with `LOGIN_TO=0`, no login traffic,
-and no admin credentials, over a 20s ramp, 120s hold, and 15s ramp down
-(`PRE_VUS_REDIRECTS=150`, `MAX_VUS_REDIRECTS=600`). It needs a working link and
-drives ingress -> gateway -> links. Under the current default, gateway scales
-1 -> 2 but links stays at 1: links CPU was about 28% at 1,500 redirects/s in the
-earlier measurement, below the 60% target. Links 1 -> 2 in the reduced topology
-needs a direct top-up on the links pool or more redirect load; the public
-1,500 rps default alone does not trigger links autoscaling. T-048, the
-2026-12-24 default report, is historical: it ran the old 1,500 redirects/s +
-2 logins/s default on the full three-pool topology. See
-[docs/testing/runs/T-048-default-showcase-report.md](docs/testing/runs/T-048-default-showcase-report.md).
+Default (no argument) is the capped gateway+links showcase for the reduced topology:
+`loadtest/autoscale.js` at 1,500 redirects/s for 150s, then 2,600 redirects/s
+for 120s, with `LOGIN_TO=0`, a 20s ramp, a 30s stage ramp, and a 15s ramp down
+(about 5m35s). It uses `PRE_VUS_REDIRECTS=400` and `MAX_VUS_REDIRECTS=2000`.
+Both pool maxima are 2. It needs a working link and drives ingress -> gateway -> links.
 
 `gateway` is the explicit gateway-only autoscale test: 1,500 redirects/s, no
-logins, 20s ramp, 140s hold, 15s ramp down. `reset` waits for the reduced
-baseline (two healthy workers in the snapshot and two `shortener-managed`
-instances in gcloud, including any draining/STOPPING worker; override with
-`EXPECTED_WORKERS=3` for the full topology), restarts `shortener-controller` on
-the manager VM over SSH using `~/.ssh/shortener_gcp` (override `SSH_KEY`), and
-waits until the snapshot has no events and at most five `httpEdges` history
-points. It clears the dashboard's five-minute history and events but changes no
-VMs. `auth` remains available but requires restoring the auth pool and the full
-topology.
+logins, 20s ramp, 140s hold, 15s ramp down.
+
+`reset` waits for the reduced baseline (two healthy workers in the snapshot and
+two `shortener-managed` instances in gcloud, including any draining/STOPPING
+worker; override with `EXPECTED_WORKERS=3` for the full topology), then calls the
+loopback-only `POST /dashboard/reset` endpoint through SSH on the manager. It
+clears the dashboard's five-minute history, events, and logs without restarting
+the controller or dropping xDS streams. It changes no VMs. `auth` remains
+available but requires restoring the auth pool and the full topology.
+
+See [docs/testing/runs/T-049-default-capped-pools-report.md](docs/testing/runs/T-049-default-capped-pools-report.md)
+for the capped default run. T-048 is historical: it ran the old 1,500
+redirects/s + 2 logins/s default on the full three-pool topology. See
+[docs/testing/runs/T-048-default-showcase-report.md](docs/testing/runs/T-048-default-showcase-report.md).
 
 `showcase/01-gateway.sh`, `showcase/02-selfheal.sh`, and
 `showcase/03-default.sh` each run `reset` and then the matching mode. See
@@ -443,7 +439,7 @@ disable one scenario. `loadtest/run.sh default` calls it with
 `REDIRECT_TO=1500` and `LOGIN_TO=0`; `gateway` also uses `LOGIN_TO=0` with a
 longer hold. Run directly, the script defaults to 600 redirects/s plus 20
 logins/s, so pass the env explicitly. The scripts use arrival-rate scenarios and
-can be sized with `RAMP_UP`, `HOLD`, `RAMP_DOWN`, `PRE_VUS_*`, and `MAX_VUS_*`:
+can be sized with `RAMP_UP`, `HOLD`, `RAMP_DOWN`, `PEAK_*`, `PRE_VUS_*`, and `MAX_VUS_*`:
 
     k6 run -e BASE_URL=https://<anycast-ip>.sslip.io -e CODE=<code> -e REDIRECT_TO=1500 -e LOGIN_TO=0 -e RAMP_UP=20s -e HOLD=140s -e RAMP_DOWN=15s loadtest/autoscale.js
     k6 run -e BASE_URL=https://<anycast-ip>.sslip.io -e CODE=<code> -e EMAIL=<admin-email> -e PASSWORD=<admin-password> -e REDIRECT_TO=0 -e LOGIN_TO=8 -e RAMP_UP=10s -e HOLD=110s -e RAMP_DOWN=10s loadtest/autoscale.js
@@ -484,7 +480,7 @@ It has two sources:
 The live page shows the pools present in the snapshot. With auth deployed it
 shows gateway, auth, and links; in the current reduced gateway+links topology
 the auth lane, cards, legends, charts, and `gateway -> auth` edge are omitted,
-and the status reads 2 of 8 workers. It shows host CPU against the 60% target,
+and the status reads 2 of 4 workers. It shows host CPU against the gateway 60% and links 20% targets,
 worker counts, self-heal and scaling events, live logs, and graphs for
 inter-service HTTP request rate and p95 latency across `ingress -> gateway`,
 `gateway -> links`, and (when present) `gateway -> auth`, with current error

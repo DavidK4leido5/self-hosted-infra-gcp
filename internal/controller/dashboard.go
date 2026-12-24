@@ -322,6 +322,30 @@ func (d *DashboardCollector) snapshotJSONBytes() []byte {
 	return d.snapshotJSON
 }
 
+// Reset clears the derived history, events, and logs without restarting the
+// controller, so existing xDS streams and gateway sidecars stay connected.
+func (d *DashboardCollector) Reset() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.history = make([]dashboardHistoryPoint, 0)
+	d.events = make([]dashboardEvent, 0)
+	d.logs = make([]dashboardLogEntry, 0)
+	d.eventSeq = 0
+	d.logSeq = 0
+	d.pending = make(map[string]*dashboardPendingEvent)
+	d.prev = make(map[string]*dashboardPoolTrack)
+	now := d.now()
+	d.logs = append(d.logs, dashboardLogEntry{
+		ID:        d.nextLogID(),
+		Timestamp: now.UnixMilli(),
+		VMName:    "controller",
+		Level:     "info",
+		Message:   "Dashboard history reset; workers and xDS streams untouched",
+		Fields:    map[string]any{"source": "controller", "derived": true},
+	})
+	d.seedSnapshotLocked(now)
+}
+
 func (d *DashboardCollector) nextLogID() string {
 	d.logSeq++
 	return fmt.Sprintf("log-%d", d.logSeq)
@@ -537,8 +561,8 @@ func (d *DashboardCollector) buildFrame(now time.Time, status dashboardStatus, p
 			MaxVms:              poolCfg.Max,
 			DesiredVms:          desired,
 			CPUPercent:          poolCPU,
-			TargetCpuPercent:    d.cfg.TargetCPUPercent,
-			ScaleDownCpuPercent: d.cfg.ScaleDownThreshold(),
+			TargetCpuPercent:    d.cfg.TargetCPUPercentFor(poolCfg),
+			ScaleDownCpuPercent: d.cfg.ScaleDownThresholdFor(poolCfg),
 			RequestsPerSec:      rps,
 		})
 		frame.historyPools = append(frame.historyPools, dashboardPoolHistory{
@@ -665,6 +689,7 @@ func (d *DashboardCollector) observeTransitionsLocked(now time.Time, status dash
 		}
 		removed, added, draining := diffPoolVMs(track.states, states)
 		cpu := frame.cpuByPool[name]
+		target := d.cfg.TargetCPUPercentFor(poolCfg)
 		switch {
 		case desired > track.desired:
 			vmName := ""
@@ -674,7 +699,7 @@ func (d *DashboardCollector) observeTransitionsLocked(now time.Time, status dash
 			if vmName == "" && len(added) > 0 {
 				vmName = added[0]
 			}
-			reason := fmt.Sprintf("Average CPU %.1f%% at or above %.0f%% target", cpu, d.cfg.TargetCPUPercent)
+			reason := fmt.Sprintf("Average CPU %.1f%% at or above %.0f%% target", cpu, target)
 			d.emitTransitionLocked(now, name, "scale-up", reason, vmName, "", track.desired, desired, desired, cpu)
 			// A pending replacement queued before the scale change must not be
 			// paired with the newly created worker later.
@@ -689,7 +714,7 @@ func (d *DashboardCollector) observeTransitionsLocked(now time.Time, status dash
 			if vmName == "" && len(removed) > 0 {
 				vmName = removed[0]
 			}
-			reason := fmt.Sprintf("Average CPU %.1f%% below %.1f%% scale-down threshold (target %.0f%%)", cpu, d.cfg.ScaleDownThreshold(), d.cfg.TargetCPUPercent)
+			reason := fmt.Sprintf("Average CPU %.1f%% below %.1f%% scale-down threshold (target %.0f%%)", cpu, target*0.5, target)
 			d.emitTransitionLocked(now, name, "scale-down", reason, vmName, "", track.desired, desired, desired, cpu)
 			for n, state := range states {
 				if state == "draining" {
@@ -727,7 +752,7 @@ func (d *DashboardCollector) observeTransitionsLocked(now time.Time, status dash
 				if old == "" {
 					continue
 				}
-				reason := fmt.Sprintf("Observed worker replacement: %s replaced by %s at desired %d (CPU %.1f%%, target %.0f%%)", old, newVM, desired, cpu, d.cfg.TargetCPUPercent)
+				reason := fmt.Sprintf("Observed worker replacement: %s replaced by %s at desired %d (CPU %.1f%%, target %.0f%%)", old, newVM, desired, cpu, d.cfg.TargetCPUPercentFor(poolCfg))
 				d.emitTransitionLocked(now, name, "self-heal", reason, old, newVM, desired, desired, desired, cpu)
 				track.explained[old] = true
 				delete(track.pendingRemoved, old)
@@ -787,11 +812,12 @@ func (d *DashboardCollector) emitTransitionLocked(now time.Time, service, action
 	}
 
 	message := ""
+	target := d.targetCPU(service)
 	switch action {
 	case "scale-up":
-		message = fmt.Sprintf("Derived controller scale-up: %s desired %d -> %d (CPU %.1f%%, target %.0f%%)", service, fromVms, toVms, cpu, d.cfg.TargetCPUPercent)
+		message = fmt.Sprintf("Derived controller scale-up: %s desired %d -> %d (CPU %.1f%%, target %.0f%%)", service, fromVms, toVms, cpu, target)
 	case "scale-down":
-		message = fmt.Sprintf("Derived controller scale-down: %s desired %d -> %d (CPU %.1f%%, scale-down threshold %.1f%%)", service, fromVms, toVms, cpu, d.cfg.ScaleDownThreshold())
+		message = fmt.Sprintf("Derived controller scale-down: %s desired %d -> %d (CPU %.1f%%, scale-down threshold %.1f%%)", service, fromVms, toVms, cpu, target*0.5)
 	case "self-heal":
 		message = fmt.Sprintf("Derived controller self-heal: %s replacement %s -> %s (desired %d, CPU %.1f%%)", service, vmName, replacement, desired, cpu)
 	default:
@@ -815,6 +841,15 @@ func (d *DashboardCollector) emitTransitionLocked(now time.Time, service, action
 	if len(d.logs) > dashboardMaxLogs {
 		d.logs = append([]dashboardLogEntry(nil), d.logs[len(d.logs)-dashboardMaxLogs:]...)
 	}
+}
+
+func (d *DashboardCollector) targetCPU(service string) float64 {
+	for _, pool := range d.cfg.Pools {
+		if pool.Name == service {
+			return d.cfg.TargetCPUPercentFor(pool)
+		}
+	}
+	return d.cfg.TargetCPUPercent
 }
 
 func (d *DashboardCollector) finalizeEventsLocked(now time.Time, frame dashboardFrame) {

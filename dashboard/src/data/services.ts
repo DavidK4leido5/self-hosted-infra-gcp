@@ -34,9 +34,9 @@ export const SERVICE_META: Record<ServiceName, ServiceMeta> = {
 };
 
 export const POOL_LIMITS: Record<ServiceName, { minVms: number; maxVms: number }> = {
-  gateway: { minVms: 1, maxVms: 4 },
-  auth: { minVms: 1, maxVms: 3 },
-  links: { minVms: 1, maxVms: 4 },
+  gateway: { minVms: 1, maxVms: 2 },
+  auth: { minVms: 1, maxVms: 2 },
+  links: { minVms: 1, maxVms: 2 },
 };
 
 export const CPU_TARGET_PERCENT = 60;

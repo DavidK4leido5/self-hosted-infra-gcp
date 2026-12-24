@@ -640,3 +640,11 @@ this file. A retest gets a new ID and references the original test.
   - Event and state: Pool event Scale up Gateway 1 -> 2 at 11:47:33, reason "Average CPU 65.8% at or above 60% target", durationSec 96. Auth and links stayed desired=1 healthy. After the run gateway was desired=2 with both workers healthy; a following reset waits for scale-down to 1. The screenshot at 11:49:56 near the end of ramp-down shows gateway 2/4, auth 1/3, links 1/4 healthy and the event row.
   - Why only gateway: quota is CPUS_ALL_REGIONS 12 and INSTANCES 8; the baseline uses 9 CPU quota units and 6 instances, so only one spare e2-standard-2 exists and gateway took it. Gateway crosses 60% at about 1,300-1,500 rps; links is only about 28% at 1,500 rps and would need about 3,300 rps; auth stayed low at 2 logins/s by design. Live links autoscaling evidence remains T-046. Unlike T-047 self-heal, this run deletes no worker and had 0% failed requests.
 - Evidence: [runs/T-048-default-showcase-report.md](runs/T-048-default-showcase-report.md), [runs/T-048-default-showcase-summary.txt](runs/T-048-default-showcase-summary.txt), [runs/T-048-default-showcase.log](runs/T-048-default-showcase.log), [runs/T-048-default-showcase.png](runs/T-048-default-showcase.png), [showcase/README.md](../../showcase/README.md)
+
+## T-049: capped two-worker default test
+
+- Date: 2026-12-24
+- Stage: gateway+links showcase, pool maxima 2, links DB pool 16 and target 20%, two-stage default load
+- Command: `bash showcase/03-default.sh`
+- Result: PASS. 633,509 requests, 0 failed, 100% checks, p95 76.61 ms; both pools scaled 1 -> 2 and stayed at the max of 2; gateway held 60.6-62.3% CPU at 2,600 rps without scaling further.
+- Evidence: [runs/T-049-default-capped-pools-report.md](runs/T-049-default-capped-pools-report.md), [runs/T-049-default-capped-pools-k6.txt](runs/T-049-default-capped-pools-k6.txt), [runs/T-049-default-capped-pools-summary.json](runs/T-049-default-capped-pools-summary.json), [runs/T-049-default-capped-pools.png](runs/T-049-default-capped-pools.png)

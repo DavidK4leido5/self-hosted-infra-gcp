@@ -14,6 +14,8 @@ type PoolConfig struct {
 	Min         int    `json:"min"`
 	Max         int    `json:"max"`
 	MachineType string `json:"machine_type"`
+	// TargetCPUPercent overrides the global target for this pool. Zero inherits it.
+	TargetCPUPercent float64 `json:"target_cpu_percent,omitempty"`
 }
 
 // Config is the controller's autoscaling policy and pool list.
@@ -101,6 +103,9 @@ func (c Config) Validate() error {
 		if pool.MachineType == "" {
 			return fmt.Errorf("pool %s needs machine_type", name)
 		}
+		if pool.TargetCPUPercent < 0 || pool.TargetCPUPercent > 100 {
+			return fmt.Errorf("pool %s target_cpu_percent must be in (0, 100]", name)
+		}
 	}
 	return nil
 }
@@ -108,4 +113,18 @@ func (c Config) Validate() error {
 // ScaleDownThreshold is the CPU level below which a pool may shrink.
 func (c Config) ScaleDownThreshold() float64 {
 	return c.TargetCPUPercent * 0.5
+}
+
+// TargetCPUPercentFor returns a pool's target: its own override, or the global
+// target when the pool leaves it unset.
+func (c Config) TargetCPUPercentFor(pool PoolConfig) float64 {
+	if pool.TargetCPUPercent > 0 {
+		return pool.TargetCPUPercent
+	}
+	return c.TargetCPUPercent
+}
+
+// ScaleDownThresholdFor returns the scale-down threshold for one pool.
+func (c Config) ScaleDownThresholdFor(pool PoolConfig) float64 {
+	return c.TargetCPUPercentFor(pool) * 0.5
 }

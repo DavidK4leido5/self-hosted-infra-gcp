@@ -12,9 +12,11 @@ func evaluateScale(cfg Config, pool *PoolState, now time.Time) int {
 	}
 	cpu := *pool.CPU
 	cooldownOver := pool.LastScale.IsZero() || now.Sub(pool.LastScale) >= seconds(cfg.CooldownSeconds)
+	target := cfg.TargetCPUPercentFor(pool.Config)
+	scaleDownThreshold := target * 0.5
 
 	switch {
-	case cpu >= cfg.TargetCPUPercent:
+	case cpu >= target:
 		pool.DownStreak = 0
 		// Do not stack up another worker while the current desired capacity is
 		// still booting. A new VM takes much longer to become ready than one
@@ -34,7 +36,7 @@ func evaluateScale(cfg Config, pool *PoolState, now time.Time) int {
 		if pool.Desired >= pool.Config.Max {
 			pool.UpStreak = 0
 		}
-	case cpu <= cfg.ScaleDownThreshold():
+	case cpu <= scaleDownThreshold:
 		pool.DownStreak++
 		pool.UpStreak = 0
 		if pool.DownStreak >= cfg.ScaleDownSamples && cooldownOver && pool.Desired > pool.Config.Min {

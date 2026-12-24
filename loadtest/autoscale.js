@@ -8,6 +8,7 @@ import { check } from 'k6';
 //
 // Required env: BASE_URL, CODE. For auth_logins: EMAIL, PASSWORD.
 // Optional sizing: REDIRECT_TO, LOGIN_TO, RAMP_UP, HOLD, RAMP_DOWN,
+// PEAK_TO, PEAK_RAMP, PEAK_HOLD (optional second redirect plateau),
 // START_REDIRECTS, START_LOGINS, PRE_VUS_REDIRECTS, MAX_VUS_REDIRECTS,
 // PRE_VUS_LOGINS, MAX_VUS_LOGINS.
 // Set REDIRECT_TO=0 or LOGIN_TO=0 to disable that scenario.
@@ -30,6 +31,9 @@ const START_LOGINS = positiveNumber(__ENV.START_LOGINS, 1);
 const RAMP_UP = __ENV.RAMP_UP || '45s';
 const HOLD = __ENV.HOLD || '120s';
 const RAMP_DOWN = __ENV.RAMP_DOWN || '20s';
+const PEAK_TO = positiveNumber(__ENV.PEAK_TO, 0);
+const PEAK_RAMP = __ENV.PEAK_RAMP || '30s';
+const PEAK_HOLD = __ENV.PEAK_HOLD || '120s';
 const PRE_VUS_REDIRECTS = positiveNumber(__ENV.PRE_VUS_REDIRECTS, 100);
 const MAX_VUS_REDIRECTS = positiveNumber(__ENV.MAX_VUS_REDIRECTS, 600);
 const PRE_VUS_LOGINS = positiveNumber(__ENV.PRE_VUS_LOGINS, 20);
@@ -44,6 +48,17 @@ http.setResponseCallback(http.expectedStatuses(200, 302));
 
 const scenarios = {};
 if (REDIRECT_TO > 0) {
+  const redirectStages = [
+    { target: REDIRECT_TO, duration: RAMP_UP },
+    { target: REDIRECT_TO, duration: HOLD },
+  ];
+  if (PEAK_TO > REDIRECT_TO) {
+    redirectStages.push(
+      { target: PEAK_TO, duration: PEAK_RAMP },
+      { target: PEAK_TO, duration: PEAK_HOLD },
+    );
+  }
+  redirectStages.push({ target: START_REDIRECTS, duration: RAMP_DOWN });
   scenarios.redirects = {
     executor: 'ramping-arrival-rate',
     exec: 'redirects',
@@ -51,11 +66,7 @@ if (REDIRECT_TO > 0) {
     timeUnit: '1s',
     preAllocatedVUs: PRE_VUS_REDIRECTS,
     maxVUs: MAX_VUS_REDIRECTS,
-    stages: [
-      { target: REDIRECT_TO, duration: RAMP_UP },
-      { target: REDIRECT_TO, duration: HOLD },
-      { target: START_REDIRECTS, duration: RAMP_DOWN },
-    ],
+    stages: redirectStages,
   };
 }
 if (LOGIN_TO > 0) {

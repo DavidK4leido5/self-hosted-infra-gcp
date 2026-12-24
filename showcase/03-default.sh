@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Showcase scene 3: default full-stack load (redirects + logins, all three services).
+# Showcase scene 3: default gateway+links load, capped at two workers per pool.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"

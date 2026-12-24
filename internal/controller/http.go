@@ -2,6 +2,7 @@ package controller
 
 import (
 	"encoding/json"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -107,6 +108,25 @@ func Handler(c *Controller, artifactsDir string, dashboards ...*DashboardCollect
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+	})
+
+	mux.HandleFunc("/dashboard/reset", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", "POST")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			http.Error(w, "bad remote address", http.StatusForbidden)
+			return
+		}
+		if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
+			http.Error(w, "loopback only", http.StatusForbidden)
+			return
+		}
+		dashboard.Reset()
+		w.WriteHeader(http.StatusNoContent)
 	})
 
 	mux.HandleFunc("/bootstrap/", func(w http.ResponseWriter, r *http.Request) {

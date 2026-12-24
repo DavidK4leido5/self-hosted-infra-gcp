@@ -14,8 +14,9 @@ usage() {
 Usage: bash loadtest/run.sh [mode] [pool]
 
 Modes:
-  default   (default) gateway+links showcase load: 1500 redirects/s,
-            20s ramp, 120s hold, 15s ramp down.
+  default   (default) gateway+links showcase load: 1500 redirects/s for 150s,
+            then 2600 redirects/s for 120s; 20s/30s ramps, 15s ramp down.
+            Pools are capped at two workers.
   gateway   gateway-only autoscale test: 1500 redirects/s, 20s ramp, 140s hold.
   reset     wait for the baseline (all pools desired=1), then restart the controller
             to clear dashboard history/events. No VMs are changed.
@@ -152,9 +153,11 @@ reset_dashboard() {
   [ -n "$manager_ip" ] || die "Could not find the manager public IP."
   key="${SSH_KEY:-$HOME/.ssh/shortener_gcp}"
   [ -f "$key" ] || die "SSH key not found: $key (set SSH_KEY)."
-  echo "Restarting the controller to clear the 5-minute dashboard history and events..."
+  echo "Clearing the dashboard history through the controller's loopback reset endpoint..."
+  # Do not restart the controller here: that drops the gateway sidecar xDS stream,
+  # which can leave it routing to a deleted links endpoint.
   ssh -i "$key" -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 \
-    "dev@$manager_ip" 'sudo systemctl restart shortener-controller' || die "Could not restart controller on $manager_ip"
+    "dev@$manager_ip" 'curl -fsS --max-time 10 -X POST http://127.0.0.1:8080/dashboard/reset >/dev/null' || die "Could not reset dashboard on $manager_ip"
   local tries=0 snap hcount
   while (( tries < 30 )); do
     snap="$(curl -sS --max-time 10 "$BASE_URL/dashboard/snapshot" 2>/dev/null || true)"
@@ -166,18 +169,19 @@ reset_dashboard() {
     sleep 1
     tries=$((tries + 1))
   done
-  die "Controller restarted but the snapshot did not reset in time; reload the dashboard and retry."
+  die "Dashboard reset endpoint did not clear the snapshot in time; retry."
 }
 
 run_default() {
   ensure_code
-  echo "Default gateway+links showcase load: 1500 redirects/s; about 2m35s."
+  echo "Default gateway+links showcase load: 1500 then 2600 redirects/s; about 5m40s; pools capped at two."
   echo "Auth is not deployed in the reduced topology; this run does not send login traffic."
   "$K6_BIN" run \
     -e BASE_URL="$BASE_URL" -e CODE="$CODE" \
     -e REDIRECT_TO=1500 -e LOGIN_TO=0 \
-    -e RAMP_UP=20s -e HOLD=120s -e RAMP_DOWN=15s \
-    -e PRE_VUS_REDIRECTS=150 -e MAX_VUS_REDIRECTS=600 \
+    -e RAMP_UP=20s -e HOLD=150s -e PEAK_TO=2600 -e PEAK_RAMP=30s -e PEAK_HOLD=120s \
+    -e RAMP_DOWN=15s \
+    -e PRE_VUS_REDIRECTS=400 -e MAX_VUS_REDIRECTS=2000 \
     -e PRE_VUS_LOGINS=1 -e MAX_VUS_LOGINS=1 \
     --summary-export "${SUMMARY_EXPORT:-$HOME/k6-default-summary.json}" \
     loadtest/autoscale.js
