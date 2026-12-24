@@ -606,3 +606,20 @@ this file. A retest gets a new ID and references the original test.
   - Quota baseline: 9 CPU quota units and 6 instances; only one extra e2-standard-2 fits (maxima 4/3/4 need 28 CPU units and 14 instances).
   - Cleanup: temporary loadgen VM deleted; temporary firewall/metadata removed; links pool setting restored; controller restarted; no temp resources remain. Stack left UP at 6 VMs, all pools desired=1 healthy; region quotas CPUS 9/32, INSTANCES 6/8. Dashboard API_URL remains set to the current snapshot. Teardown: `bash infra/gcp/down.sh`.
 - Evidence: [runs/T-046-autoscale-report.md](runs/T-046-autoscale-report.md), [runs/T-046-quota-and-cleanup.txt](runs/T-046-quota-and-cleanup.txt), [runs/T-046-graph-excerpts.txt](runs/T-046-graph-excerpts.txt), k6 logs and screenshots in `runs/T-046-*`.
+
+## T-047: k6 self-heal test for the links pool
+
+- Date: 2026-12-24
+- Stage: live k6 self-heal, worker replacement, and dashboard event verification
+- Commit: working tree (loadtest/run.sh and docs)
+- Command: `bash loadtest/run.sh selfheal`
+- Pass condition: at 50 redirects/s, deleting the single RUNNING links worker produces a non-302 (503) and then a 302 again; a new links worker is RUNNING; the snapshot self-heal event count rises; k6 and gcloud exit 0.
+- Result: PASS
+- Observed:
+  - Launcher: baseline self-heal events=1; deleted shortener-links-25936c (asia-southeast1-b) 8s after k6 started; first non-302 was HTTP 503 at 10:50:54, 5s after the delete request; 302 returned at 10:52:29, 100s after the delete request (observed outage 95s); new worker shortener-links-39e2e2 was RUNNING and healthy; snapshot self-heal events 1 -> 2.
+  - Snapshot self-heal event: action self-heal, service links, vmName shortener-links-25936c, replacement shortener-links-39e2e2, durationSec 43, reason "Observed worker replacement: shortener-links-25936c replaced by shortener-links-39e2e2 at desired 1 (CPU 0.0%, target 60%)". Desired links stayed 1; the dashboard running-workers chart stepped 1 -> 0 -> 1 with no scale event.
+  - k6 (50 redirects/s constant, 110s, --no-thresholds): 5,501 requests / 5,501 iterations at 49.98/s; 706 got 302 and 4,795 failed (http_req_failed 87.16%); checks 1,412 of 11,002 succeeded (12.83%), 9,590 failed (87.16%); avg 95.81ms, p95 127.73ms, p99 137.89ms; k6 exit 0 because thresholds were disabled. This failure rate is expected: the only links worker is deleted on purpose, so redirects get 503 until the controller replaces it. Not zero downtime.
+  - Dashboard: 5m window; Pool events row at 10:51:46 (Links, Self-heal, 43s to healthy); Ingress -> Gateway and Gateway -> Links error rates 93.90% / 93.95% with 33.1 req/s and p95 5ms at snapshot; Gateway -> Auth 0.00%; links CPU stayed below the 60% target.
+  - An earlier links run replaced shortener-links-c6d7fa with shortener-links-25936c (about 69% failed requests) and produced the baseline self-heal event. Its timing included the gcloud delete wait; the launcher was changed to run the delete in the background. The final run above is the primary evidence. `selfheal gateway` is wired but was not run.
+  - Final state: gateway, auth and links each desired 1 healthy; links worker shortener-links-39e2e2; stack left up at the 6-VM baseline on the same public URL; no controller changes.
+- Evidence: [runs/T-047-selfheal-report.md](runs/T-047-selfheal-report.md), [runs/T-047-selfheal-links.txt](runs/T-047-selfheal-links.txt), [runs/T-047-selfheal.png](runs/T-047-selfheal.png)

@@ -328,6 +328,44 @@ Reload Envoy after editing the local config:
 
 ## Load tests
 
+### One-command launcher
+
+From Git Bash, `loadtest/run.sh` wraps the k6 tests and the GCP lookups they
+need:
+
+    bash loadtest/run.sh              # gateway autoscale test (default)
+    bash loadtest/run.sh smoke        # short redirect smoke test, 30 rps for 20s
+    bash loadtest/run.sh auth         # auth-only login test
+    bash loadtest/run.sh selfheal     # links self-heal test (default pool)
+    bash loadtest/run.sh selfheal gateway
+    bash loadtest/run.sh help
+
+The wrapper exists because k6 cannot call gcloud or read local credential
+files. It discovers the URL itself: it reads the anycast IP from the
+`shortener-nlb-https` forwarding rule in `asia-southeast1` and builds
+`https://<ip>.sslip.io`. It uses the default code `yavwojpk` and, if that does
+not return 302, creates a link through the admin API. It reads
+`~/.config/shortener-gcp/admin.txt` (line 1 email, line 2 password) only for
+auth mode and link creation, and never prints credentials. k6 is expected at
+`/c/Program Files/k6/k6.exe`, then on `PATH`. Override any of this with
+`BASE_URL`, `CODE`, `EMAIL`, `PASSWORD`, `K6_BIN`, `ADMIN_FILE`, `ANYCAST_IP`,
+`REGION`, `DEFAULT_CODE`, `SELFHEAL_RATE`, `SELFHEAL_DURATION`,
+`SELFHEAL_DELAY`, or `SELFHEAL_TIMEOUT`.
+
+`selfheal` is an outage test, not a zero-downtime test. It runs
+`loadtest/redirect.js` at 50 redirects/s constant for 110s with
+`--no-thresholds`, waits 8s, then deletes the single RUNNING links worker
+while probing the redirect URL every 2s. It passes when it sees a non-302
+response and then a 302 again, a new worker name, and a new self-heal event in
+the public snapshot. It refuses to start unless the target pool has exactly
+one RUNNING worker. Because the pool minimum is 1, deleting that worker causes
+a real outage and a high failure rate until the controller replaces it. The
+optional second argument is `links` (default) or `gateway`; `gateway` is wired
+but has not been run. The 2026-12-24 links run is documented in
+[docs/testing/runs/T-047-selfheal-report.md](docs/testing/runs/T-047-selfheal-report.md).
+
+### Raw k6 scripts (advanced)
+
 `loadtest/redirect.js` drives public redirects through Envoy with k6. Pass a
 valid link code, and set `TARGET_URL` if the link does not target
 `https://example.com/`:

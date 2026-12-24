@@ -1,0 +1,59 @@
+Base URL: https://136.85.103.35.sslip.io
+Self-heal test: pool=links worker=shortener-links-25936c zone=asia-southeast1-b
+Baseline self-heal events in snapshot: 1
+Starting k6 at 50 redirects/s for 110s...
+Deleting shortener-links-25936c ...
+Delete requested; watching for the outage and the replacement...
+  10:50:54 first non-302 response: HTTP 503 (5s after delete request)
+  10:52:29 redirect is 302 again after 100s from the delete request (observed outage 95s).
+--- k6 summary ---
+running (1m47.0s), 005/020 VUs, 5345 complete and 0 interrupted iterations
+redirects   [  97% ] 005/020 VUs  1m47.0s/1m50s  50.00 iters/s
+
+running (1m48.0s), 008/020 VUs, 5392 complete and 0 interrupted iterations
+redirects   [  98% ] 008/020 VUs  1m48.0s/1m50s  50.00 iters/s
+
+running (1m49.0s), 003/020 VUs, 5447 complete and 0 interrupted iterations
+redirects   [  99% ] 003/020 VUs  1m49.0s/1m50s  50.00 iters/s
+
+running (1m50.0s), 003/020 VUs, 5497 complete and 0 interrupted iterations
+redirects   [ 100% ] 003/020 VUs  1m50.0s/1m50s  50.00 iters/s
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 11002  99.958415/s
+    checks_succeeded...: 12.83% 1412 out of 11002
+    checks_failed......: 87.16% 9590 out of 11002
+
+    ✗ redirect status is 302
+      ↳  12% — ✓ 706 / ✗ 4795
+    ✗ location is expected
+      ↳  12% — ✓ 706 / ✗ 4795
+
+    HTTP
+    http_req_duration..............: avg=95.81ms min=49.33ms med=96.96ms max=166.03ms p(90)=121.99ms p(95)=127.73ms p(99)=137.89ms
+      { expected_response:true }...: avg=64.1ms  min=49.33ms med=64.29ms max=166.03ms p(90)=74.83ms  p(95)=75.68ms  p(99)=86.19ms 
+    http_req_failed................: 87.16% 4795 out of 5501
+    http_reqs......................: 5501   49.979208/s
+
+    EXECUTION
+    iteration_duration.............: avg=96.5ms  min=49.33ms med=97.24ms max=350.13ms p(90)=122.42ms p(95)=128.4ms  p(99)=139.96ms
+    iterations.....................: 5501   49.979208/s
+    vus............................: 3      min=3            max=8 
+    vus_max........................: 20     min=20           max=20
+
+    NETWORK
+    data_received..................: 1.3 MB 12 kB/s
+    data_sent......................: 626 kB 5.7 kB/s
+
+
+
+
+running (1m50.1s), 000/020 VUs, 5501 complete and 0 interrupted iterations
+redirects ✓ [ 100% ] 000/020 VUs  1m50s  50.00 iters/s
+Deleted worker: shortener-links-25936c
+New running worker: shortener-links-39e2e2
+Self-heal events in snapshot: before=1 after=2
+SELFHEAL PASS: shortener-links-25936c -> shortener-links-39e2e2, recovery 100s, observed outage 95s, new snapshot self-heal event.
+k6 log: /tmp/k6-selfheal.OnHdQS.log
