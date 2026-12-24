@@ -1,6 +1,6 @@
 # Shortener Fleet
 
-A frontend-only control room for demonstrating the Shortener self-hosted VM pool
+A frontend-only control room for demonstrating the Shortener anycast VM pool
 setup on a projector. It is a static React app: no backend, cloud resources, or
 load test scripts live in this folder.
 
@@ -8,11 +8,21 @@ The default data source is a scripted three-minute mock story, clearly labelled
 **Mock data** in the top bar. The app can also poll a JSON snapshot endpoint
 through the same seams when one is available.
 
-The story describes three CPU-autoscaled worker pools (gateway, auth, links)
-behind a dedicated Envoy load balancer VM, with a manager VM running the
-controller, xDS, and Prometheus, and Neon Postgres as the external database.
-There is no cache, no request-rate autoscaler, and no Docker Compose production
-path in the story.
+The story describes the agreed anycast architecture:
+
+- A managed GCP regional external passthrough Network Load Balancer (anycast
+  frontend, not a VM) forwards TCP 80/443 to a fixed two-VM Envoy ingress pool.
+- The ingress pair runs on e2-medium VMs in asia-southeast1-b and
+  asia-southeast1-c. It terminates TLS and sends public traffic only to the
+  gateway pool.
+- Gateway (1–4), auth (1–3), and links (1–4) workers are e2-standard-2 VMs.
+  Each gateway VM runs a local Envoy sidecar on 127.0.0.1:10000 that calls auth
+  and links directly over the VPC. There is no internal LB listener and no
+  hairpin: requests never return through ingress.
+- The manager VM is e2-medium and hosts the controller, xDS :18000, Prometheus,
+  Grafana, and Alertmanager. Neon Postgres is the external database.
+- The ingress pair and manager are fixed infrastructure and are not counted in
+  the 11-worker fleet total.
 
 Stack: React 19, TypeScript, Vite, Tailwind CSS v4, ECharts, React Flow,
 TanStack Virtual, IBM Plex Sans and Mono via Fontsource, and lucide icons.
@@ -38,34 +48,48 @@ The desktop layout is meant for a 1440px-wide projector or monitor.
 - **Top bar**: source label, connection state, time range, pause, theme, and
   presentation mode. The source chip reads **Mock data** while the mock is in
   use. The range buttons set a 1, 3, or 5 minute window.
-- **Status band**: running worker VMs out of the combined pool maximum (11),
+- **Status band**: running worker VMs out of the combined worker maximum (11),
   the current system phase (Healthy, Scaling, Self-healing, Critical, Empty),
-  the policy note (target 60% CPU, scale-in below 30%, e2-small workers), a
-  plain-language summary, and four headline metrics with 60-second sparklines:
-  requests per second, peak pool CPU, p95 latency, and error rate. Worker VMs
-  exclude the fixed Envoy LB and manager VMs.
+  the policy note (target 60% CPU, scale-in below 30%, e2-standard-2 workers,
+  plus 3 fixed infrastructure VMs), a plain-language summary, and four headline
+  metrics with 60-second sparklines: requests per second, peak pool CPU, p95
+  latency, and error rate. Worker VMs exclude the fixed ingress pair and
+  manager.
 - **Service pools**: one lane per service. Gateway is 1 to 4 workers, auth is 1
-  to 3, links is 1 to 4; every worker is an e2-small VM and runs one service.
-  Each lane shows running workers out of its max, desired count, the pool CPU
-  average across healthy workers against the 60% target, plus 30% scale-in and
-  60% target ticks on the meter. Pool phase is Healthy, Scaling up, Scaling
-  down, Self-healing, Critical, or Empty. Worker cards show state, CPU, memory,
-  uptime, and a 60% CPU tick. Dashed open slots show remaining capacity.
-  Clicking a worker card selects it.
-- **Architecture**: a React Flow topology of visitors, the dedicated Envoy LB
-  VM on e2-micro (public 443 TLS with 80 to 443 redirect, private :10000,
-  admin :9901), the
-  gateway, auth, and links pools, the manager VM on e2-medium (controller, xDS :18000,
-  Prometheus, Grafana, Alertmanager), and Neon Postgres (external, TLS). Auth
-  and links connect to Neon; gateway reaches them through the LB private
-  listener, not directly. Solid animated edges are traffic, with speed tied to
-  that pool's request rate. Dashed quiet edges are control relationships: xDS
-  from manager to LB, plus controller lifecycle and Prometheus scraping of the
-  pools. Prometheus discovers worker targets with HTTP SD and scrapes
-  `/metrics`; it reads Envoy admin `/stats/prometheus` on :9901. A pool with
-  no healthy workers turns its traffic edges red. Pool nodes show live worker
-  counts and CPU but are not clickable; workers are selected from the pool
-  cards. The diagram is not draggable or zoomable, so it stays framed.
+  to 3, links is 1 to 4. Every worker is an e2-standard-2 VM (2 vCPU, 8 GB,
+  20 GB disk) and runs one service. Each lane shows running workers out of its
+  max, desired count, the pool CPU average across healthy workers against the
+  60% target, plus 30% scale-in and 60% target ticks on the meter. Pool phase is
+  Healthy, Scaling up, Scaling down, Self-healing, Critical, or Empty. Worker
+  cards show state, CPU, memory, uptime, and a 60% CPU tick. Dashed open slots
+  show remaining capacity. A fixed-infrastructure strip above the lanes names
+  ingress-1 (e2-medium, asia-southeast1-b), ingress-2 (e2-medium,
+  asia-southeast1-c), and manager (e2-medium) and states that they are not in
+  the worker count. Gateway lane copy marks the local sidecar. Clicking a worker
+  card selects it.
+- **Architecture**: a React Flow topology of:
+  - Visitors → **GCP Anycast NLB** (managed regional external passthrough; TCP
+    80/443; no VM frontend).
+  - **Ingress Envoy pool** (2 fixed e2-medium VMs across zones b and c; private
+    only; Envoy TLS :443, :80 redirect, admin :9901; xDS client for gateway
+    endpoints only).
+  - **Gateway pool** (1–4 e2-standard-2 workers; each has a local Envoy sidecar
+    on 127.0.0.1:10000, admin :9902, used for readiness).
+  - **Auth pool** (1–3) and **Links pool** (1–4), reached directly from gateway
+    sidecars over the VPC. Both connect to **Neon Postgres** (external, TLS).
+  - **Manager VM** (e2-medium; controller, xDS :18000, Prometheus, Grafana,
+    Alertmanager), with dashed control and scrape relationships to the ingress
+    pair, gateway sidecars, and worker pools.
+
+  Solid animated edges are traffic, with speed tied to the request rate. The
+  gateway-to-auth and gateway-to-links edges are the direct sidecar path and
+  never pass through ingress. Dashed quiet edges are manager xDS and Prometheus
+  scraping: ingress receives gateway endpoints only, gateway sidecars receive
+  auth and links endpoints only, and Prometheus scrapes worker `/metrics` via
+  HTTP SD plus both ingress admins on :9901. A pool with no healthy workers
+  turns its traffic edges red. The diagram is not draggable, zoomable, or
+  clickable; workers are selected from the pool cards. A note under the diagram
+  repeats the direct-path and control/scrape rules.
 - **Scaling**: a chart of pool CPU against the 60% scale-up target and 30%
   scale-in threshold; a step chart of running workers per pool; and a selectable
   event table with time, pool, action, reason, and duration to healthy. The
@@ -77,19 +101,23 @@ The desktop layout is meant for a 1440px-wide projector or monitor.
   line is the average across all healthy workers. Selecting a worker shows only
   that worker's samples from `/metrics`. Charts share a crosshair and tooltip
   group, show a unit on every value axis, and pause updates while the pointer is
-  over a chart so tooltips stay readable.
+  over a chart so tooltips stay readable. Ingress admin metrics are scraped by
+  Prometheus for Envoy alerting and are not part of this worker telemetry grid.
 - **Live logs**: virtualized log table (TanStack Virtual) with columns for time,
-  source, level, and message. Sources include workers, the controller, and
-  envoy-lb. It filters by worker, level, and free text; rows expand to formatted
-  JSON with a **Copy JSON** button. Scrolling up stops auto-follow and shows a
-  **Jump to latest (N new)** button. **Pause logs** freezes log capture without
-  pausing the rest of the dashboard.
+  source, level, and message. Sources include workers, controller, ingress-1,
+  ingress-2, sidecar, and the mock gcp-nlb infrastructure event. It filters by
+  worker, level, and free text; rows expand to formatted JSON with a **Copy
+  JSON** button. Scrolling up stops auto-follow and shows a **Jump to latest (N
+  new)** button. **Pause logs** freezes log capture without pausing the rest of
+  the dashboard.
 - **Worker detail drawer**: opens from the right for a selected worker. Shows
-  its service pool, e2-small specs, zone, private IP, uptime, and the Prometheus
-  source note, larger CPU/memory, latency, and network charts with target and
-  scale-in markers, plus that worker's recent logs (including controller and LB
-  entries about it). It is a modal dialog with focus trapping, Escape to close,
-  and focus return to the opening control.
+  its service pool, e2-standard-2 specs, zone, private IP, uptime, a Sidecar row
+  for gateway workers, and a Prometheus source note that also explains gateway
+  sidecar readiness or the direct auth/links path. It includes larger CPU/memory,
+  latency, and network charts with target and scale-in markers, plus that
+  worker's recent logs (including relevant controller, ingress, and sidecar
+  entries). It is a modal dialog with focus trapping, Escape to close, and focus
+  return to the opening control.
 - **States**: loading skeletons, empty pools, disconnected, reconnecting, stale,
   and paused. A stale, reconnecting, paused, or disconnected dashboard never
   presents old values as live: a banner states the condition and age, and the
@@ -98,8 +126,8 @@ The desktop layout is meant for a 1440px-wide projector or monitor.
 ### Selection model
 
 - Clicking a worker card selects it, filters the CPU scaling chart, the metrics
-  grid, and the log table, and opens the detail drawer. The per-table worker
-  select in **Live logs** also sets the worker filter without opening the drawer.
+  grid, and the log table, and opens the detail drawer. The worker select in
+  **Live logs** also sets the worker filter without opening the drawer.
 - Closing the drawer keeps the selection and its filter. Clear it with the
   **Filtering** chip in the service pools or metrics area, or choose **All
   workers** in the Live logs dropdown. If the worker disappears from the
@@ -146,13 +174,13 @@ Policy shown by the mock controller:
 
 | Time | What happens |
 | --- | --- |
-| 0:00 | One worker per pool: gateway-01, auth-01, links-01 (3 of 11). Idle traffic |
+| 0:00 | One worker per pool: gateway-01, auth-01, links-01 (3 of 11). Fixed ingress-1 and ingress-2 are already running. Idle traffic |
 | 0:18 | Traffic ramps from about 24 to 180 requests per second |
-| ~0:39 | Gateway CPU crosses 60%; controller creates gateway-02, which becomes healthy about 7 seconds later |
+| ~0:39 | Gateway CPU crosses 60%; controller creates gateway-02 with its local sidecar, which passes `/readyz` about 7 seconds later |
 | ~0:42 | Links CPU crosses 60%; controller creates links-02 |
 | ~0:58 | Auth CPU crosses 60% near the traffic peak; controller creates auth-02 |
-| ~1:21 | links-02 fails health checks; Envoy ejects it and the controller starts links-03; links-02 remains draining while the replacement provisions and boots |
-| ~1:28 | links-03 becomes healthy; the self-heal event is recorded; links-02 terminates and is deleted about 2 seconds later |
+| ~1:21 | links-02 fails health checks; gateway sidecars eject it and the controller starts links-03. links-02 remains draining while the replacement provisions and boots. Ingress is not involved |
+| ~1:28 | links-03 becomes healthy, the sidecars add its endpoint, and the self-heal event is recorded; links-02 terminates and is deleted about 2 seconds later |
 | ~1:44 | Traffic starts ramping down from the peak |
 | ~2:03 to ~2:15 | Auth-02, links-03, then gateway-02 drain and are removed as CPU stays below 30%. The scale-down events are recorded 4 seconds after each drain starts, by about 2:15 |
 | 3:00 | Story completes; idle telemetry continues |
@@ -165,6 +193,30 @@ CPU waves cross a threshold. Mock CPU is based on public request rate divided
 by each pool's healthy worker count: gateway sees all public requests, links
 sees the redirect share (0.86), and auth sees the session share (0.30). Errors
 and p95 latency spike briefly while links-02 is replaced.
+
+The mock log stream follows the topology:
+
+- Startup records the managed anycast frontend, the ingress pair starting with
+  TLS :443 and :80 redirect, controller xDS scopes (`shortener-ingress` for
+  gateway endpoints, `shortener-gateway-sidecar` for auth and links), and the
+  Prometheus scrape targets (worker `/metrics` via HTTP SD, both ingress admins
+  on :9901).
+- A gateway worker scale-up pushes its endpoint to the ingress Envoy pair only;
+  a new gateway sidecar reports ready on 127.0.0.1:10000 and its readiness is
+  part of gateway `/readyz`.
+- An auth or links worker change pushes only to the gateway sidecar xDS node.
+  Ingress endpoint lists are unchanged.
+- The links-02 failure is detected through the local gateway sidecar path, not
+  through ingress. Sidecar logs show links-02 being ejected and later links-03
+  being added; no ingress pool traffic is redirected for auth or links.
+- Gateway scale-down updates the ingress gateway endpoint list. Auth and links
+  scale-down update the gateway sidecar endpoint lists. Request logs and 502
+  errors still show the brief links disruption.
+
+One log row's source can be `controller`, `ingress-1`, `ingress-2`,
+`sidecar`, `gcp-nlb`, or a worker name. In the mock, `gcp-nlb` is an
+infrastructure event line; the managed load balancer itself is not an
+application log source.
 
 ### State previews
 
@@ -220,7 +272,7 @@ minimum:
           "slot": 0, "state": "healthy", "cpuPercent": 57.9,
           "memoryPercent": 52.1, "networkMbps": 3.2, "latencyMs": 36.4,
           "ipAddress": "10.42.1.12", "zone": "asia-southeast1-b",
-          "specs": { "instanceType": "e2-small", "vcpu": 2, "memoryGb": 2, "diskGb": 20 },
+          "specs": { "instanceType": "e2-standard-2", "vcpu": 2, "memoryGb": 8, "diskGb": 20 },
           "startedAt": 1766399000000
         }
       ],
@@ -244,16 +296,21 @@ minimum:
       "events": [
         {
           "id": "evt-4", "timestamp": 1766400000000, "service": "links",
-          "action": "self-heal", "reason": "Links health check failed; replaced by links-03",
+          "action": "self-heal",
+          "reason": "Gateway sidecar health check failed on links-02; replaced by links-03",
           "durationSec": 7, "vmName": "links-02", "replacement": "links-03"
         }
       ],
       "logs": [
         {
           "id": "log-1", "timestamp": 1766400000000, "vmId": "links-02",
-          "vmName": "envoy-lb", "level": "warn",
-          "message": "links-02 ejected from links pool after /readyz failure",
-          "fields": { "source": "envoy-lb", "cluster": "links", "probe": "/readyz" }
+          "vmName": "sidecar", "level": "warn",
+          "message": "Ejected links-02 from local links endpoints after /readyz failure",
+          "fields": {
+            "source": "sidecar", "component": "envoy-sidecar",
+            "xds_node": "shortener-gateway-sidecar",
+            "listener": "127.0.0.1:10000", "direct_path": true
+          }
         }
       ]
     }
@@ -271,17 +328,26 @@ the four metric averages) and `vms` (a sample per healthy worker with `vmId`,
 `timestamp`, `service`, `action`, `reason`, and `durationSec`; scale events
 may also include `vmName`, `fromVms`, and `toVms`; self-heal events include
 `vmName` and `replacement`. Logs need `id`, `timestamp`, `vmId` (nullable),
-`vmName`, `level`, `message`, and `fields`. For controller or Envoy log lines
-that concern a specific worker, set `vmId` to that worker so the worker filter
-and drawer include the line; the source stays `controller` or `envoy-lb`. To
-include the fixed LB and manager in the worker count, that is out of scope: the
-status band and history count only `vms` entries.
+`vmName`, `level`, `message`, and `fields`. `vmName` is the source label
+(`controller`, `ingress-1`, `ingress-2`, `sidecar`, `gcp-nlb`, or a worker
+name). For controller, ingress, or sidecar log lines that concern a specific
+worker, set `vmId` to that worker so the worker filter and drawer include the
+line; the source stays unchanged.
+
+The snapshot describes the autoscaled worker fleet only. The managed anycast
+NLB, the fixed two-VM ingress Envoy pool, and the manager VM are not part of
+`vms` or `pools`, are not included in the 11-worker total, and have no schema
+fields in this contract. Their names, machine types, ports, xDS scopes, and
+Prometheus targets are fixed UI topology, documented above. A snapshot endpoint
+should keep auth/links sessions in Neon Postgres outside this contract, and
+should not add the retired single Edge LB VM, the LB private listener, or a
+hairpin internal route.
 
 The old `scaling` object, single-fleet history fields (`runningVms`,
-`targetVms`, fleet averages), `replace` action, and cache node are gone. The
-snapshot guard in `src/data/api.ts` requires `pools`, `vms`, `history`,
-`events`, `logs`, and `metrics`, and checks that every pool has a service and
-maximum.
+`targetVms`, fleet averages), `replace` action, cache node, and single
+Envoy-LB design are gone. The snapshot guard in `src/data/api.ts` requires
+`pools`, `vms`, `history`, `events`, `logs`, and `metrics`, and checks that
+every pool has a service and maximum.
 
 The UI keeps a rolling window of at most five minutes for charts. Keep the
 `history` array ordered oldest to newest and include a sample for each worker
@@ -328,8 +394,8 @@ backend deployment are required.
 ## Project map
 
 - `src/App.tsx`: state, range and selection logic, presentation mode, layout.
-- `src/data/`: model types, service metadata, mock controller story, API
-  source, selectors, and polling hook.
+- `src/data/`: model types, service metadata and fixed topology constants,
+  mock controller story, API source, selectors, and polling hook.
 - `src/charts/`: modular ECharts registration, shared options, tooltip and
   mark-line helpers.
 - `src/components/`: top bar, status band, service pools, architecture,
@@ -350,8 +416,9 @@ backend deployment are required.
 - The drawer announces itself as a modal dialog, traps Tab, closes with Escape,
   and restores the previously focused control.
 - Charts expose an accessible name and summary through `role="img"`. The
-  architecture diagram is an illustrative topology; the same facts (LB, manager,
-  pools, Neon) are in the surrounding labels and README.
+  architecture diagram is an illustrative topology; the same facts (managed NLB,
+  fixed ingress pair, gateway sidecars, direct auth/links path, manager xDS and
+  scrape scopes, Neon) are in the surrounding labels, notes, and this README.
 - With `prefers-reduced-motion: reduce`, slot, link, edge, pool meter, and
   progress animations are disabled. ECharts is always constructed with
   `animation: false`.

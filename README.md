@@ -1,67 +1,100 @@
 # Shortener
 
-A URL shortener built as a self-hosted infrastructure showcase. On GCP, every
-service runs in its own VM pool behind a self-hosted Envoy load balancer. A
-custom controller watches the pools, autoscales them on host CPU at 60%, replaces
-unhealthy VMs, and pushes endpoints to Envoy over xDS. There is no GCP managed
-load balancer and no Kubernetes.
+A URL shortener built as a self-hosted infrastructure showcase. On GCP, a
+managed regional external passthrough Network Load Balancer owns the anycast
+public IP. Behind it, a self-hosted Envoy ingress pool terminates TLS and routes
+to gateway VMs. Each gateway VM has a local Envoy sidecar that load-balances
+auth and links directly over the VPC, so internal calls never re-enter the
+ingress layer. A custom controller autoscales the gateway, auth, and links pools
+on host CPU at 60%, replaces unhealthy VMs, and pushes separate endpoint views
+over xDS. There is no GCP Application Load Balancer and no Kubernetes.
 
 ## GCP architecture
 
-Terraform creates a VPC, a dedicated load balancer VM, a manager VM, and the IAM
-and network plumbing. The controller on the manager creates and deletes the
-worker VMs.
+Terraform creates the VPC, one managed anycast frontend, two fixed ingress
+Envoy VMs, a manager VM, and the IAM and network plumbing. The controller on the
+manager creates and deletes the gateway, auth, and links worker VMs.
 
     client
-      |
       | HTTPS 443 / HTTP 80 redirect
       v
-    shortener-lb (Envoy, static external IP, e2-micro)
-      |  public route -> gateway pool
-      |  10.42.0.x:8080
+    GCP external passthrough NLB (managed L4 anycast frontend, one regional IP)
+      | TCP 80/443, health-checked backends
       v
-    gateway pool (controller-managed VMs, one gateway per VM)
-      |
-      | HTTP :10000 to the LB private IP
+    ingress Envoy pool: 2 fixed e2-medium VMs across zones
+      | TLS termination, public routing only to the gateway pool
       v
-    shortener-lb internal listener
+    gateway pool (controller-managed e2-standard-2 VMs, 1-4)
+      | local Envoy sidecar on each gateway VM, 127.0.0.1:10000
       |-- /api/auth/, /internal/sessions/validate -> auth pool :8081
       |-- /api/links, GET /{code}                 -> links pool :8082
 
     shortener-manager (e2-medium)
       |-- controller: GCE VM lifecycle, health, CPU autoscaler
-      |-- xDS/ADS server :18000, HTTP bootstrap/artifacts/SD :8080
+      |-- xDS/ADS server :18000
+      |    shortener-ingress view -> gateway endpoints only
+      |    shortener-gateway-sidecar view -> auth and links endpoints only
+      |-- HTTP bootstrap/artifacts/SD :8080
       |-- Prometheus, Grafana, Alertmanager, alert-sink
 
-    workers (no public IP) -- Cloud NAT --> Neon PostgreSQL (external)
+    workers (private) -- Cloud NAT --> Neon PostgreSQL (external)
 
-- **gateway, auth, links pools**: each service has its own pool. Every worker VM
-  runs exactly one service binary under systemd. Workers have no Docker and no
-  public IP. Pools are labelled `shortener-managed=true` and
-  `shortener-pool=<pool>` and tagged `shortener-worker`.
-- **LB VM** (`shortener-lb`): Envoy terminates TLS with a Let's Encrypt
-  certificate for `<lb-ip>.sslip.io`, redirects HTTP to HTTPS, sends public
-  traffic only to the gateway pool, and exposes the private port 10000 listener
-  used by gateway workers. Envoy admin is on 9901.
-- **Manager VM** (`shortener-manager`): runs the controller as a systemd service
-  and Prometheus, Grafana, Alertmanager, and alert-sink in Docker Compose. Its
-  service account has `compute.instanceAdmin.v1`, `iam.serviceAccountUser`,
-  and `compute.viewer`. The controller uses the manager's metadata token; no
-  service-account JSON keys are stored.
-- **Firewalls**: only the LB VM receives public 80/443. Worker ports 8080-8082
-  accept traffic only from the LB and manager tags. The LB internal listener
-  10000 accepts worker traffic. Manager 18000 accepts LB xDS; manager 8080 accepts
-  workers (bootstrap/artifacts) and the LB (if needed). LB admin 9901 accepts the
-  manager only. SSH is allowed to the LB and manager from the current admin IP.
+- **gateway, auth, links pools**: each service has its own pool. Every worker
+  VM runs one service binary under systemd, has no public IP, is labelled
+  `shortener-managed=true` and `shortener-pool=<pool>`, and is tagged
+  `shortener-worker` plus `shortener-<pool>`. Workers default to
+  `e2-standard-2` with a 20GB standard disk.
+- **Gateway local sidecar**: gateway workers are the only worker pool that
+  installs Docker. Their bootstrap also runs an Envoy sidecar as a container on
+  the VM network namespace, listening on `127.0.0.1:10000` with admin on
+  `127.0.0.1:9902`. It routes gateway calls to auth and links directly and gets
+  only those two endpoint sets from the `shortener-gateway-sidecar` xDS view.
+  The gateway's `AUTH_URL` and `LINKS_URL` point at the localhost listener, and
+  its `/readyz` fails unless the sidecar admin `/ready` check succeeds. It is
+  not an extra VM and not a shared internal load balancer.
+- **Ingress Envoy pool**: two fixed `e2-medium` VMs in `asia-southeast1-b`
+  and `asia-southeast1-c`, private only, running Envoy from Docker with host
+  networking. Envoy terminates TLS with a Let's Encrypt certificate for
+  `<anycast-ip>.sslip.io`, redirects HTTP to HTTPS, returns 404 for `/metrics`,
+  and sends public traffic only to the gateway pool. Admin is on port 9901,
+  reachable only from the manager. The ingress pool is fixed Terraform
+  infrastructure; the controller does not autoscale it.
+- **Anycast frontend**: a GCP regional external passthrough Network Load
+  Balancer with one regional external IP, two TCP forwarding rules (80 and 443),
+  and a TCP:80 health check on the ingress VMs. It is a layer 4, non-proxying
+  frontend: traffic keeps the client source IP and the forwarding-rule
+  destination IP, so Envoy binds all interfaces. It has no VM and is the only
+  managed GCP data-plane service in the design. It is regional anycast with
+  failover across the two ingress VMs in one region, not global anycast; a
+  global design would use the global external Application Load Balancer.
+- **Certificates**: `up.sh` obtains one Let's Encrypt certificate for the
+  anycast IP's `sslip.io` name on ingress-1 with certbot standalone. During
+  that step ingress-1 is the only healthy port-80 backend, so the NLB routes the
+  HTTP-01 challenge to it. The certificate is copied to ingress-2, then both
+  Envoy containers start. Renewal is manual; see the infra README.
+- **Manager VM** (`shortener-manager`): runs the controller as a systemd
+  service and Prometheus, Grafana, Alertmanager, and alert-sink in Docker
+  Compose. Its service account has `compute.instanceAdmin.v1`,
+  `iam.serviceAccountUser`, and `compute.viewer`. The controller uses the
+  manager's metadata token; no service-account JSON keys are stored.
+- **Firewalls**: ingress VMs accept public TCP 80/443 only through the NLB (the
+  VMs have no external IPs); manager xDS 18000 accepts ingress Envoy and gateway
+  sidecars; manager 8080 accepts workers for bootstrap and artifacts; workers
+  8080-8082 accept only the ingress pool, gateway, or manager as appropriate.
+  Ingress Envoy admin 9901 is reachable only from the manager.
+  SSH to the manager is allowed from the current admin IP; ingress VMs accept
+  SSH only from the manager and are reached through a ProxyJump. Worker ports
+  8080-8082 are never public.
 - **Neon PostgreSQL** stays external and persists across deployments.
 
 Pool sizes, ports, machine types, and policy live in
 [`infra/gcp/pools.json`](infra/gcp/pools.json). The defaults are gateway 1-4,
-auth 1-3, and links 1-4 `e2-small` workers. A minimum deployment is one LB, one
-manager, and three workers.
+auth 1-3, and links 1-4 `e2-standard-2` workers. The minimum topology is six
+VMs: one manager, two ingress Envoys, and one worker for each pool. At maximum
+worker scale it is three fixed VMs plus eleven workers.
 
 See [infra/gcp/README.md](infra/gcp/README.md) for the detailed topology, IAM,
-firewalls, and lifecycle. Test history is in
+firewalls, certificate runbook, and lifecycle. Test history is in
 [docs/testing/TEST-LOG.md](docs/testing/TEST-LOG.md).
 
 ## Autoscaling and self-healing
@@ -83,56 +116,81 @@ every 10s:
   deletes the VM. The controller keeps track of the desired count and creates
   replacements for missing workers.
 
+Gateway sidecar CPU is part of the gateway VM's host CPU, so it counts toward
+the gateway pool's own scaling signal. The ingress pool is not part of this
+autoscaler and stays at two VMs. Scaling one worker pool never directly changes
+another pool's desired count; all three pools use their own CPU samples and
+limits.
+
 Self-healing is independent of CPU. Every 2s the controller probes each
 worker's `/readyz` and lists the labelled GCE instances. A failed probe removes
 the endpoint from Envoy immediately. A worker that is unavailable beyond the
-boot grace (300s) plus unhealthy grace (30s) is replaced. Envoy also runs its
+boot grace (480s) plus unhealthy grace (30s) is replaced. Envoy also runs its
 own `/readyz` health checks (1s timeout, 2s interval, 2 failures to remove, 2
-successes to restore). Scale-down and self-healing actions appear in the
-controller journal.
+successes to restore). Gateway readiness includes its local sidecar, so a
+gateway with a dead sidecar is removed and eventually replaced. Scale-down and
+self-healing actions appear in the controller journal.
+
+The ingress Envoy pool is health-checked by the NLB health check and by its own
+gateway health checks. If one ingress VM fails, the NLB removes it and new
+connections go to the other ingress VM. Existing connections to the failed VM
+can break; this is not connection-state replication.
 
 ## GCP lifecycle
 
-GCP is kept torn down when not in use so trial credits are not burned by idle VMs.
+GCP is kept torn down when not in use so credits are not burned by idle VMs.
 Run these from Git Bash:
 
-    bash infra/gcp/up.sh    # cold start includes building binaries and booting workers
-    # use the https://<lb-ip>.sslip.io URL printed by the script
+    bash infra/gcp/up.sh    # cold start: NLB, ingress pair, manager, build, cert, workers
+    # use the https://<anycast-ip>.sslip.io URL printed by the script
     bash infra/gcp/down.sh
 
-`up.sh` applies Terraform (LB VM, manager VM, VPC, NAT, IAM), uploads the
-committed repository at `HEAD`, builds the service and controller binaries on
-the manager, starts the observability stack and controller, then obtains a
-certificate and starts the LB Envoy. The controller creates the initial workers.
-The script waits for all pools and public HTTPS health before printing the URL.
+`up.sh` applies Terraform (manager, two ingress VMs, NLB, VPC, NAT, IAM),
+uploads the committed repository at `HEAD`, builds the service and controller
+binaries on the manager, starts the observability stack and controller, obtains
+the certificate while the NLB is already routing port 80 to ingress-1, copies it
+to ingress-2, and starts both ingress Envoys. The controller creates the initial
+workers. The script waits for all pools and public HTTPS health before printing
+the URL. The anycast frontend has two forwarding rules, so the fixed cost is a
+little higher than the single-rule estimate; the stack is still intended for
+short test windows, not 24/7.
 
 `down.sh` stops the controller, deletes controller-created worker VMs (by label
-and name pattern), then runs `terraform destroy` for the LB VM, manager VM,
-static IP, network, NAT, firewalls, and service accounts. The managed Neon
-database, local credentials, SSH key, and Terraform state persist. The static IP
-is released on down, so the URL changes on the next up.
+and name pattern), then runs `terraform destroy` for the NLB, ingress VMs,
+manager VM, anycast address, network, NAT, firewalls, and service accounts. The
+managed Neon database, local credentials, SSH key, and Terraform state persist.
+The anycast IP is released on down, so the URL and certificate change on the
+next up.
 
 Scripts use the DSN in `~/.config/shortener-gcp/db-url.txt` and the admin
 password in `~/.config/shortener-gcp/admin.txt`. `up.sh` deploys git `HEAD`;
-commit changes before deploying. See the infra README for prerequisites and the
-SSH tunnel command for Grafana, Prometheus, Alertmanager, and Envoy admin.
+commit changes before deploying. See the infra README for prerequisites, the
+SSH ProxyJump setup, and the SSH tunnel command for Grafana, Prometheus,
+Alertmanager, and ingress Envoy admin.
 
 ## Services
 
 - `gateway`: public entry point, routing, and authentication enforcement. It
-  calls auth and links through the LB internal listener.
+  calls auth and links through its local Envoy sidecar at `127.0.0.1:10000`.
 - `auth`: users, login, sessions, and internal session validation.
 - `links`: creates and redirects short links.
 - `controller`: GCE VM provider, pool reconciliation, CPU autoscaling,
-  self-healing, xDS/ADS endpoint publishing, worker bootstrap/artifact server,
-  Prometheus HTTP service discovery, and `/status`.
-- `shortener-lb` Envoy VM: public TLS termination, HTTP redirect, private
-  internal routing, dynamic EDS clusters for all three pools.
+  self-healing, multi-view xDS/ADS endpoint publishing, worker bootstrap and
+  artifact server, Prometheus HTTP service discovery, and `/status`.
+- **Ingress Envoy pool**: two fixed VMs behind the GCP NLB. Public TLS
+  termination, HTTP redirect, and dynamic EDS load balancing to the gateway
+  pool only.
+- **Gateway Envoy sidecars**: one per gateway VM. Local load balancing to auth
+  and links only, over private worker ports.
 
-Known limits: one LB VM is a single point of failure, and one manager VM runs
-the control plane and observability. A production HA design needs at least two
-LB VMs with a failover address and a leader-elected controller; GCP VPCs do not
-provide a built-in VRRP VIP. See the infra README for the full list.
+Known limits: one manager VM is a single point of failure for the control plane
+and observability; the ingress pool is fixed at two VMs with no controller
+autoscaling; certificate renewal is manual; worker pools at `min=1` have a
+one-VM outage gap during self-heal; there are no rolling worker updates; the
+NLB is regional and has no WAF/Cloud Armor attachment; and the anycast IP and
+certificate change after every `down.sh`/`up.sh`. A production step would use
+a controller-managed ingress pool or managed instance group, automatic
+certificate renewal, and a leader-elected controller.
 
 ## Local development stack
 
@@ -189,13 +247,13 @@ Grafana, and a local webhook sink for alert notifications.
 - Grafana: http://127.0.0.1:3000 (login: `admin` / `local-grafana-password`)
   with the provisioned "Shortener overview" dashboard
 - Alertmanager: http://127.0.0.1:9093
-- Envoy admin: http://127.0.0.1:9901 (on GCP, forwarded to the LB private IP)
+- Envoy admin: http://127.0.0.1:9901 (on GCP, forwarded to an ingress VM private IP through the manager SSH tunnel)
 - Alert webhook sink: `docker compose -f compose.manager.yaml logs -f alert-sink`
   on the manager, or `docker compose logs -f alert-sink` locally
 
-Each service exposes Prometheus metrics on `/metrics`. The public LB returns 404
-for `/metrics`; Prometheus scrapes workers directly over the private network on
-GCP or through Docker DNS locally. On GCP the dashboard also shows host CPU by
+Each service exposes Prometheus metrics on `/metrics`. The public ingress returns
+404 for `/metrics`; Prometheus scrapes workers directly over the private network
+on GCP or through Docker DNS locally. On GCP the dashboard also shows host CPU by
 pool against the 60% scale-up target. The provisioned dashboard file is
 `observability/grafana/dashboards/shortener.json`.
 
@@ -207,7 +265,7 @@ notifications to the local webhook sink.
 
 On GCP, Prometheus targets are dynamic: the controller's HTTP service discovery
 returns the current VMs for each pool, and Prometheus refreshes every 5 seconds.
-The LB Envoy stats job scrapes the manager-only admin listener.
+The Envoy stats job scrapes both ingress Envoy admin listeners (manager-only on GCP).
 
 Reload Prometheus after editing rules:
 
@@ -223,8 +281,8 @@ Reload Envoy after editing the local config:
 valid link code, and set `TARGET_URL` if the link does not target
 `https://example.com/`:
 
-    k6 run -e BASE_URL=https://<lb-ip>.sslip.io -e CODE=<code> -e MODE=constant -e RATE=10 -e DURATION=20s loadtest/redirect.js
-    k6 run -e BASE_URL=https://<lb-ip>.sslip.io -e CODE=<code> -e MODE=ramp -e RAMP_TO=120 -e RAMP_UP=30s -e HOLD=45s -e RAMP_DOWN=20s loadtest/redirect.js
+    k6 run -e BASE_URL=https://<anycast-ip>.sslip.io -e CODE=<code> -e MODE=constant -e RATE=10 -e DURATION=20s loadtest/redirect.js
+    k6 run -e BASE_URL=https://<anycast-ip>.sslip.io -e CODE=<code> -e MODE=ramp -e RAMP_TO=120 -e RAMP_UP=30s -e HOLD=45s -e RAMP_DOWN=20s loadtest/redirect.js
 
 For the local stack, use `-e BASE_URL=http://127.0.0.1:8080`. The ramp scenario
 starts at 5 requests/second, climbs to 120 requests/second, holds, and ramps
@@ -237,10 +295,11 @@ warm the redirect path first.
 
 `dashboard/` is a frontend-only control room for presenting the architecture
 and autoscaling story. The deployed build is at
-https://davidk4leido5.github.io/self-hosted-infra-gcp/. It shows the gateway, auth, and links pools, the
-dedicated Envoy LB, the manager, and Neon; tracks host CPU against the 60%
-target; and replays scale-up, scale-down, and self-heal events with logs and
-metrics. It runs on a scripted three-minute mock by default, labelled
+https://davidk4leido5.github.io/self-hosted-infra-gcp/. It shows the managed
+anycast NLB, the fixed two-VM Envoy ingress pool, the gateway pool with local
+sidecars, the auth and links pools, the manager, and Neon; tracks host CPU
+against the 60% target; and replays scale-up, scale-down, and self-heal events
+with logs and metrics. It runs on a scripted three-minute mock by default, labelled
 **Mock data**, and can also poll a snapshot API. It has no backend component and
 is deployed to GitHub Pages by `.github/workflows/dashboard-pages.yml`.
 
@@ -257,18 +316,20 @@ The service processes already implement graceful shutdown: on SIGTERM or SIGINT,
 gateway, auth, and links switch `/readyz` to 503, wait 7 seconds for Envoy
 health checks to remove them, then stop the HTTP server. On GCP, systemd allows
 30 seconds before killing a service, and the controller removes a scale-in
-worker from xDS and waits 10 seconds before deleting the VM. The LB sends no new
-requests to a removed endpoint, and GET retries prefer another healthy host.
-POST requests are never retried.
+worker from xDS and waits 10 seconds before deleting the VM. The ingress Envoy
+pool and gateway sidecars send no new requests to a removed endpoint, and GET
+retries prefer another healthy host. POST requests are never retried.
 
 ## Failure behavior
 
 - Gateway validates the session on every protected request and fails closed with
   503 when auth is unavailable. Public redirects do not require auth.
-- Envoy health checks call `/readyz` every 2s. A host is removed after two
-  failures and re-added after two successes. The LB has
-  `ignore_health_on_host_removal: true` so an endpoint the controller removes
-  from xDS is dropped immediately instead of waiting to fail health checks.
+- Ingress Envoy and gateway sidecars health-check their upstream clusters
+  (`/readyz`) every 2s. A host is removed after two failures and re-added after
+  two successes. Their EDS clusters set `ignore_health_on_host_removal: true` so
+  an endpoint the controller removes from xDS is dropped immediately instead of
+  waiting to fail health checks. Gateway `/readyz` also checks the local sidecar
+  admin `/ready`; a dead sidecar makes the controller replace the gateway.
 - Envoy retries GET requests on 5xx, reset, and connection failure, at most
   twice, preferring a different host than the one that just failed. POST
   requests such as login and link creation are never retried.
@@ -280,7 +341,7 @@ POST requests are never retried.
   removal, then waits for the boot and unhealthy grace periods before replacing
   the VM. A crashed service is normally restarted first by systemd.
 - The worker metrics endpoint is reachable only over the private network and
-  scraped by the manager's Prometheus. The public LB returns 404 for `/metrics`.
+  scraped by the manager's Prometheus. The public ingress returns 404 for `/metrics`.
 
 ## Host development
 

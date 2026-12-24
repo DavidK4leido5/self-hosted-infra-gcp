@@ -53,7 +53,7 @@ func run() int {
 
 	requiredEnv := []string{
 		"PROJECT_ID", "ZONE", "REGION", "NETWORK_NAME", "SUBNETWORK_NAME",
-		"WORKER_IMAGE", "WORKER_SERVICE_ACCOUNT", "MANAGER_URL", "LB_PRIVATE_IP", "DATABASE_URL",
+		"WORKER_IMAGE", "WORKER_SERVICE_ACCOUNT", "MANAGER_URL", "DATABASE_URL",
 	}
 	values := make(map[string]string, len(requiredEnv))
 	for _, key := range requiredEnv {
@@ -76,7 +76,6 @@ func run() int {
 
 	bootstrap := controller.BootstrapConfig{
 		ManagerURL:   values["MANAGER_URL"],
-		LBPrivateIP:  values["LB_PRIVATE_IP"],
 		DatabaseURL:  values["DATABASE_URL"],
 		CookieSecure: cookieSecure,
 	}
@@ -90,8 +89,11 @@ func run() int {
 		poolNames = append(poolNames, pool.Name)
 	}
 	xdsListen := env("XDS_LISTEN", "0.0.0.0:18000")
-	xdsNodeID := env("XDS_NODE_ID", "shortener-lb")
-	xdsServer, err := xds.New(xdsListen, xdsNodeID, poolNames)
+	xdsViews := []xds.View{
+		{NodeID: "shortener-ingress", PoolNames: []string{"gateway"}},
+		{NodeID: "shortener-gateway-sidecar", PoolNames: []string{"auth", "links"}},
+	}
+	xdsServer, err := xds.New(xdsListen, xdsViews)
 	if err != nil {
 		logger.Error("start xds server", "error", err)
 		return 1
@@ -137,7 +139,7 @@ func run() int {
 	defer cancel()
 
 	go func() {
-		logger.Info("controller listening", "http", listener.Addr().String(), "xds", xdsServer.Addr(), "xdsNodeID", xdsNodeID, "pools", poolNames)
+		logger.Info("controller listening", "http", listener.Addr().String(), "xds", xdsServer.Addr(), "xdsViews", "shortener-ingress,shortener-gateway-sidecar", "pools", poolNames)
 		if err := httpServer.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logger.Error("controller http server failed", "error", err)
 			cancel()

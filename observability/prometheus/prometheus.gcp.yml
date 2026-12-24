@@ -31,8 +31,9 @@ scrape_configs:
       - url: "http://host.docker.internal:8080/prometheus/targets?pool=links"
         refresh_interval: 5s
 
-  # The Envoy admin listener on the LB VM. up.sh substitutes its private IP.
+  # The Envoy admin listeners on both ingress VMs. up.sh substitutes their
+  # private IPs after rendering.
   - job_name: envoy
     metrics_path: /stats/prometheus
     static_configs:
-      - targets: ["__LB_PRIVATE_IP__:9901"]
+      - targets: ["__INGRESS_1_PRIVATE_IP__:9901", "__INGRESS_2_PRIVATE_IP__:9901"]

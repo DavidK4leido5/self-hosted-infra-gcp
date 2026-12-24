@@ -3,6 +3,7 @@ package controller
 import (
 	_ "embed"
 	"fmt"
+	"net"
 	"net/url"
 	"strconv"
 	"strings"
@@ -14,11 +15,15 @@ var workerStartupTemplate string
 //go:embed templates/service-bootstrap.sh.tmpl
 var serviceBootstrapTemplate string
 
-// BootstrapConfig holds the manager and gateway/LB addresses workers need at
-// boot.
+//go:embed templates/gateway-sidecar.yaml.tmpl
+var gatewaySidecarTemplate string
+
+//go:embed templates/gateway-sidecar-setup.sh.tmpl
+var gatewaySidecarSetupTemplate string
+
+// BootstrapConfig holds the manager and database settings workers need at boot.
 type BootstrapConfig struct {
 	ManagerURL   string
-	LBPrivateIP  string
 	DatabaseURL  string
 	CookieSecure bool
 }
@@ -42,9 +47,6 @@ func (b BootstrapConfig) Validate() error {
 func (b BootstrapConfig) validateService() error {
 	if err := b.validateManager(); err != nil {
 		return err
-	}
-	if b.LBPrivateIP == "" || strings.ContainsAny(b.LBPrivateIP, " '\n\r/") {
-		return fmt.Errorf("LB_PRIVATE_IP must be a private IP address")
 	}
 	if b.DatabaseURL == "" || strings.ContainsAny(b.DatabaseURL, "\n\r") {
 		return fmt.Errorf("DATABASE_URL is required and must be one line")
@@ -92,10 +94,11 @@ func (b BootstrapConfig) ServiceBootstrapScript(pool string, port int) (string, 
 	}
 	switch pool {
 	case "gateway":
-		internal := "http://" + b.LBPrivateIP + ":10000"
+		internal := "http://127.0.0.1:10000"
 		envLines = append(envLines,
 			envLine("AUTH_URL", internal),
 			envLine("LINKS_URL", internal),
+			envLine("SIDECAR_ADMIN_URL", "http://127.0.0.1:9902/ready"),
 		)
 	case "auth":
 		envLines = append(envLines,
@@ -106,13 +109,47 @@ func (b BootstrapConfig) ServiceBootstrapScript(pool string, port int) (string, 
 		envLines = append(envLines, envLine("DATABASE_URL", b.DatabaseURL))
 	}
 
+	sidecarSetup := ""
+	if pool == "gateway" {
+		sidecarSetup, err = b.gatewaySidecarSetup()
+		if err != nil {
+			return "", err
+		}
+	}
+
 	script := strings.NewReplacer(
 		"{{POOL}}", pool,
 		"{{ARTIFACT_URL}}", b.artifactURL(pool),
 		"{{ENV_LINES}}", strings.Join(envLines, "\n"),
 		"{{PORT}}", strconv.Itoa(port),
+		"{{SIDECAR_SETUP}}", sidecarSetup,
 	).Replace(serviceBootstrapTemplate)
 	return script, nil
+}
+
+// xdsHost is the manager's private host for a gateway sidecar's xDS cluster.
+func (b BootstrapConfig) xdsHost() (string, error) {
+	u, err := url.Parse(b.ManagerURL)
+	if err != nil || u.Hostname() == "" {
+		return "", fmt.Errorf("MANAGER_URL must include a host for xDS")
+	}
+	host := u.Hostname()
+	if strings.ContainsAny(host, " '\"`\n\r{}") {
+		return "", fmt.Errorf("MANAGER_URL host contains unsupported characters")
+	}
+	if net.ParseIP(host) == nil {
+		return "", fmt.Errorf("MANAGER_URL host must be an IP address for the gateway sidecar's static xDS cluster")
+	}
+	return host, nil
+}
+
+func (b BootstrapConfig) gatewaySidecarSetup() (string, error) {
+	host, err := b.xdsHost()
+	if err != nil {
+		return "", err
+	}
+	config := strings.ReplaceAll(gatewaySidecarTemplate, "__XDS_HOST__", host)
+	return strings.ReplaceAll(gatewaySidecarSetupTemplate, "{{SIDECAR_CONFIG}}", strings.TrimRight(config, "\n")), nil
 }
 
 func (b BootstrapConfig) portFor(pool string) (int, error) {

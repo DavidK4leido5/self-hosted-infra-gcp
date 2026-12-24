@@ -1,10 +1,16 @@
 import { clamp, lerp, mean, roundTo } from "../lib/utils";
 import {
+  ANYCAST_NLB_LABEL,
   CPU_SCALE_DOWN_PERCENT,
   CPU_TARGET_PERCENT,
+  INGRESS_INSTANCES,
   POOL_LIMITS,
   SERVICE_META,
   SERVICE_ORDER,
+  SIDECAR_ADMIN_PORT,
+  SIDECAR_LISTENER,
+  WORKER_MACHINE_TYPE,
+  WORKER_VM_SPECS,
 } from "./services";
 import type {
   DashboardSnapshot,
@@ -49,13 +55,6 @@ const TERMINATE_TICKS = 2;
 const UP_TICKS = 3;
 const DOWN_TICKS = 8;
 const COOLDOWN_TICKS = 15;
-
-const SPECS: VmSpecs = {
-  instanceType: "e2-small",
-  vcpu: 2,
-  memoryGb: 2,
-  diskGb: 20,
-};
 
 interface ServiceLoad {
   base: number;
@@ -227,7 +226,7 @@ export class MockStory {
       latencyMs: 0,
       ipAddress: "10.42." + (1 + serviceIndex(service)) + "." + (12 + slot),
       zone: ZONE,
-      specs: { ...SPECS },
+      specs: { ...WORKER_VM_SPECS },
       startedAt,
       createdStep: this.step,
       createdTs: startedAt,
@@ -273,15 +272,56 @@ export class MockStory {
       .sort();
   }
 
-  private pushXdsLog(service: ServiceName, detail = ""): void {
-    const endpoints = this.healthyNames(service);
+  private gatewayEndpoints(): string[] {
+    return this.healthyNames("gateway");
+  }
+
+  private sidecarEndpoints(): { auth: string[]; links: string[] } {
+    return { auth: this.healthyNames("auth"), links: this.healthyNames("links") };
+  }
+
+  private pushIngressXds(detail = ""): void {
+    const endpoints = this.gatewayEndpoints();
+    const suffix = detail ? "; " + detail : "";
     this.addLog(
       "info",
-      "envoy-lb",
+      "controller",
       null,
-      "xDS push: " + service + " cluster → [" + endpoints.join(", ") + "]" + (detail ? "; " + detail : ""),
-      { source: "envoy-lb", xds_port: 18000, cluster: service, endpoints, admin_port: 9901 },
+      "xDS push → shortener-ingress: gateway endpoints [" + endpoints.join(", ") + "]" + suffix,
+      { source: "controller", xds_node: "shortener-ingress", xds_port: 18000, pool: "gateway", endpoints },
     );
+    this.addLog(
+      "info",
+      "ingress-1",
+      null,
+      "xDS update: gateway endpoints [" + endpoints.join(", ") + "]" + suffix,
+      { source: "ingress-1", component: "envoy-ingress", xds_node: "shortener-ingress", endpoints },
+    );
+  }
+
+  private pushSidecarXds(detail = ""): void {
+    const { auth, links } = this.sidecarEndpoints();
+    const gatewayWorker = this.workersOf("gateway").find((worker) => worker.state === "healthy") ?? null;
+    const suffix = detail ? "; " + detail : "";
+    this.addLog(
+      "info",
+      "controller",
+      null,
+      "xDS push → shortener-gateway-sidecar: auth [" + auth.join(", ") + "], links [" + links.join(", ") + "]" + suffix,
+      { source: "controller", xds_node: "shortener-gateway-sidecar", xds_port: 18000, auth_endpoints: auth, links_endpoints: links, direct_path: true },
+    );
+    this.addLog(
+      "info",
+      "sidecar",
+      gatewayWorker?.id ?? null,
+      "xDS update: auth [" + auth.join(", ") + "], links [" + links.join(", ") + "]; direct VPC" + suffix,
+      { source: "sidecar", component: "envoy-sidecar", gateway_vm: gatewayWorker?.name ?? null, listener: SIDECAR_LISTENER, admin_port: SIDECAR_ADMIN_PORT, auth_endpoints: auth, links_endpoints: links, via_ingress: false },
+    );
+  }
+
+  private pushXdsForService(service: ServiceName, detail = ""): void {
+    if (service === "gateway") this.pushIngressXds(detail);
+    else this.pushSidecarXds(detail);
   }
 
   private poolWave(service: ServiceName, step: number): number {
@@ -324,19 +364,29 @@ export class MockStory {
     this.now = now;
     this.rps = rpsAtStep(this.step);
     if (this.step === 0) {
-      this.addLog("info", "controller", null, "Controller started; desired gateway=1, auth=1, links=1", { source: "controller" });
-      this.addLog("info", "controller", null, "xDS stream ready on :18000; envoy-lb subscribed", { source: "controller", xds_port: 18000, node_id: "shortener-lb" });
-      this.addLog("info", "controller", null, "HTTP SD ready on :8080; Prometheus scrapes worker /metrics and envoy-lb :9901", { source: "controller", http_sd_port: 8080, envoy_stats: "http://envoy-lb:9901/stats/prometheus" });
-      this.addLog("info", "envoy-lb", null, "Envoy LB started: public :443 TLS, private :10000, admin :9901", { source: "envoy-lb", listeners: [443, 10000, 9901] });
-      this.pushXdsLog("gateway");
-      this.pushXdsLog("auth");
-      this.pushXdsLog("links");
+      this.addLog("info", "controller", null, "Controller started; desired gateway=1, auth=1, links=1; workers " + WORKER_MACHINE_TYPE, { source: "controller", worker_machine_type: WORKER_MACHINE_TYPE });
+      this.addLog("info", "controller", null, "xDS :18000 ready; nodes shortener-ingress (gateway endpoints) and shortener-gateway-sidecar (auth + links endpoints)", { source: "controller", xds_port: 18000, xds_nodes: ["shortener-ingress", "shortener-gateway-sidecar"] });
+      this.addLog("info", "controller", null, "Prometheus: HTTP SD for worker /metrics; ingress admin targets ingress-1:9901, ingress-2:9901", { source: "controller", http_sd_port: 8080, ingress_admin_targets: ["ingress-1:9901", "ingress-2:9901"] });
+      this.addLog("info", "gcp-nlb", null, ANYCAST_NLB_LABEL + " frontend ready: TCP 80/443 → ingress target pool [ingress-1, ingress-2]", { source: "gcp-nlb", kind: "regional external passthrough", listeners: [80, 443], targets: ["ingress-1", "ingress-2"] });
+      for (const ingress of INGRESS_INSTANCES) {
+        this.addLog("info", ingress.name, null, "Envoy ingress ready: TLS :443, :80 → HTTPS, admin :9901; routing only to gateway pool", {
+          source: ingress.name,
+          component: "envoy-ingress",
+          zone: ingress.zone,
+          machine_type: ingress.machineType,
+          xds_node: "shortener-ingress",
+          admin_port: 9901,
+        });
+      }
+      this.addLog("info", "sidecar", "gateway-01", "Local Envoy sidecar ready on " + SIDECAR_LISTENER + " (admin :" + SIDECAR_ADMIN_PORT + "); auth/links endpoints direct over VPC", { source: "sidecar", component: "envoy-sidecar", gateway_vm: "gateway-01", listener: SIDECAR_LISTENER, admin_port: SIDECAR_ADMIN_PORT, via_ingress: false });
+      this.pushIngressXds();
+      this.pushSidecarXds();
     }
     this.advanceLifecycles();
     this.maybeInjectIncident();
     this.runController();
     if (this.step === STORY_STEPS) {
-      this.addLog("info", "controller", null, "Story complete: 7 pool events, all pools back at min (3 workers); idle traffic continues", { source: "controller" });
+      this.addLog("info", "controller", null, "Story complete: 7 pool events, all pools back at min (3 workers); ingress pair and sidecars steady", { source: "controller" });
     }
     return this.buildSnapshot();
   }
@@ -351,20 +401,33 @@ export class MockStory {
       if (worker.removed) continue;
       if (worker.state === "provisioning" && this.step >= worker.createdStep + BOOT_AT) {
         worker.state = "booting";
-        this.addLog("info", worker.name, worker.id, "Instance booted; starting " + worker.service + " service", {
+        const gatewayWorker = worker.service === "gateway";
+        this.addLog("info", worker.name, worker.id, gatewayWorker ? "Instance booted; starting gateway service with local Envoy sidecar" : "Instance booted; starting " + worker.service + " service", {
           event: "boot",
           pool: worker.service,
           image: worker.service + "-artifact",
+          ...(gatewayWorker ? { sidecar_listener: SIDECAR_LISTENER, sidecar_admin_port: SIDECAR_ADMIN_PORT } : {}),
         });
       }
       if (worker.state === "booting" && this.step >= worker.createdStep + READY_DELAY) {
         worker.state = "healthy";
         readyServices.add(worker.service);
-        this.addLog("info", worker.name, worker.id, "/readyz 200; service ready", {
+        const gatewayWorker = worker.service === "gateway";
+        this.addLog("info", worker.name, worker.id, gatewayWorker ? "/readyz 200 (local sidecar /ready passed); service ready" : "/readyz 200; service ready", {
           event: "ready",
           pool: worker.service,
           probe: "/readyz",
+          ...(gatewayWorker ? { sidecar_ready: true, sidecar_listener: SIDECAR_LISTENER, sidecar_admin_url: "http://127.0.0.1:" + SIDECAR_ADMIN_PORT + "/ready" } : {}),
         });
+        if (gatewayWorker) {
+          this.addLog("info", "sidecar", worker.id, "Local Envoy sidecar ready on " + SIDECAR_LISTENER + "; admin :" + SIDECAR_ADMIN_PORT, {
+            source: "sidecar",
+            component: "envoy-sidecar",
+            gateway_vm: worker.name,
+            listener: SIDECAR_LISTENER,
+            admin_port: SIDECAR_ADMIN_PORT,
+          });
+        }
         const heal = this.selfHeal[worker.service];
         if (heal && heal.replacementId === worker.id) {
           const old = this.workers.find((item) => item.id === heal.oldId);
@@ -384,7 +447,7 @@ export class MockStory {
             timestamp: heal.startTs,
             service: worker.service,
             action: "self-heal",
-            reason: SERVICE_META[worker.service].label + " health check failed; replaced by " + worker.name,
+            reason: "Gateway sidecar health check failed on " + (old?.name ?? heal.oldId) + "; replaced by " + worker.name,
             durationSec: this.step - heal.startStep,
             vmName: old?.name ?? heal.oldId,
             replacement: worker.name,
@@ -454,7 +517,7 @@ export class MockStory {
     }
     this.workers = this.workers.filter((worker) => !worker.removed);
     for (const service of SERVICE_ORDER) {
-      if (readyServices.has(service)) this.pushXdsLog(service);
+      if (readyServices.has(service)) this.pushXdsForService(service);
     }
   }
 
@@ -465,11 +528,12 @@ export class MockStory {
     const victim = links.find((worker) => worker.slot === 1) ?? links.find((worker) => worker.slot > 0) ?? links[0];
     victim.state = "unhealthy";
     this.incidentStep = this.step;
-    this.addLog("error", victim.name, victim.id, "Health check failed: /readyz returned 503 (3 consecutive probes)", {
+    this.addLog("error", victim.name, victim.id, "Health check failed: /readyz returned 503 (3 consecutive probes via gateway sidecar)", {
       event: "health_check_failed",
       pool: "links",
       probe: "/readyz",
       consecutive_failures: 3,
+      detected_by: "shortener-gateway-sidecar",
     });
   }
 
@@ -499,23 +563,29 @@ export class MockStory {
             startStep: this.step,
             startTs: this.now,
           };
-          this.addLog("warn", "envoy-lb", old.id, old.name + " ejected from " + service + " pool after /readyz failure", {
-            source: "envoy-lb",
-            cluster: service,
-            admin_port: 9901,
+          const ejectedBy = service === "gateway" ? "ingress-1" : "sidecar";
+          this.addLog("warn", ejectedBy, old.id, service === "gateway"
+            ? old.name + " ejected from ingress gateway endpoints after /readyz failure"
+            : "Ejected " + old.name + " from local " + service + " endpoints after /readyz failure", {
+            source: ejectedBy,
+            component: service === "gateway" ? "envoy-ingress" : "envoy-sidecar",
+            pool: service,
             probe: "/readyz",
+            ...(service === "gateway"
+              ? { xds_node: "shortener-ingress" }
+              : { xds_node: "shortener-gateway-sidecar", listener: SIDECAR_LISTENER, direct_path: true }),
           });
-          this.pushXdsLog(service, old.name + " removed");
-          this.addLog("warn", "controller", old.id, "Self-heal " + service + ": replacing " + old.name + "; desired stays " + pool.desiredVms, {
+          this.pushXdsForService(service, old.name + " removed");
+          this.addLog("warn", "controller", old.id, "Self-heal " + service + ": replacing " + old.name + "; desired stays " + pool.desiredVms + (service === "gateway" ? " (ingress gateway endpoints)" : " (gateway sidecar endpoints)"), {
             source: "controller",
             pool: service,
             reason: "health_check",
             desired: pool.desiredVms,
           });
-          this.addLog("info", "controller", replacement.id, "GCE create " + replacement.name + " (e2-small) in " + ZONE + "; slot " + (slot + 1), {
+          this.addLog("info", "controller", replacement.id, "GCE create " + replacement.name + " (" + WORKER_VM_SPECS.instanceType + ") in " + ZONE + "; slot " + (slot + 1), {
             source: "controller",
             pool: service,
-            instance_type: SPECS.instanceType,
+            instance_type: WORKER_VM_SPECS.instanceType,
             zone: ZONE,
             slot: slot + 1,
           });
@@ -565,10 +635,10 @@ export class MockStory {
           desired: pool.desiredVms,
           reason: "cpu_above_target",
         });
-        this.addLog("info", "controller", worker.id, "GCE create " + worker.name + " (e2-small) in " + ZONE + "; slot " + (slot + 1), {
+        this.addLog("info", "controller", worker.id, "GCE create " + worker.name + " (" + WORKER_VM_SPECS.instanceType + ") in " + ZONE + "; slot " + (slot + 1), {
           source: "controller",
           pool: service,
-          instance_type: SPECS.instanceType,
+          instance_type: WORKER_VM_SPECS.instanceType,
           zone: ZONE,
           slot: slot + 1,
         });
@@ -598,12 +668,13 @@ export class MockStory {
           desired: pool.desiredVms,
           reason: "cpu_below_scale_in",
         });
-        this.addLog("info", "controller", victim.id, "Drain " + victim.name + " before GCE delete; /readyz set to 503", {
+        this.addLog("info", "controller", victim.id, "Drain " + victim.name + " before GCE delete; /readyz set to 503; removed from " + (service === "gateway" ? "ingress gateway endpoints" : "gateway sidecar endpoints"), {
           source: "controller",
           pool: service,
           drain_ticks: DRAIN_TICKS,
+          removed_from: service === "gateway" ? "shortener-ingress" : "shortener-gateway-sidecar",
         });
-        this.pushXdsLog(service, victim.name + " draining");
+        this.pushXdsForService(service, victim.name + " draining");
       }
     }
   }
@@ -627,7 +698,7 @@ export class MockStory {
         }
         if (incidentActive && roll > 0.78) {
           status = 502;
-          note = " upstream reset";
+          note = " sidecar upstream reset";
           level = "error";
         }
       } else if (sample.service === "auth") {
@@ -652,7 +723,7 @@ export class MockStory {
         path,
         status,
         duration_ms: duration,
-        ...(status >= 500 ? { error: "upstream reset while links pool recovers" } : {}),
+        ...(status >= 500 ? { error: "local sidecar upstream reset while links pool recovers" } : {}),
       });
     }
   }

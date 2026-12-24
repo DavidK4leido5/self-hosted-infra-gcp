@@ -14,13 +14,19 @@ import {
   type NodeTypes,
 } from "@xyflow/react";
 import type { LucideIcon } from "lucide-react";
-import { Boxes, Database, Users, Waypoints } from "lucide-react";
+import { Boxes, Cloud, Database, Route, Users, Waypoints } from "lucide-react";
 import type { PoolSummary } from "../data/selectors";
-import { SERVICE_META } from "../data/services";
+import {
+  ANYCAST_NLB_LABEL,
+  INGRESS_INSTANCES,
+  MANAGER_MACHINE_TYPE,
+  SERVICE_META,
+  SIDECAR_LISTENER,
+} from "../data/services";
 import { SERVICE_ICONS } from "../stateMeta";
 import { formatDecimal, formatInteger } from "../lib/utils";
 
-type EndpointKind = "visitors" | "lb" | "manager" | "database";
+type EndpointKind = "visitors" | "nlb" | "ingress" | "manager" | "database";
 
 interface EndpointData extends Record<string, unknown> {
   kind: EndpointKind;
@@ -48,23 +54,40 @@ type InfrastructureEdge = Edge<FlowData, "flow">;
 
 const ENDPOINT_ICONS: Record<EndpointKind, LucideIcon> = {
   visitors: Users,
-  lb: Waypoints,
+  nlb: Cloud,
+  ingress: Waypoints,
   manager: Boxes,
   database: Database,
 };
 
+const INGRESS_ONE = INGRESS_INSTANCES[0];
+const INGRESS_TWO = INGRESS_INSTANCES[1];
+
+function zoneLetter(zone: string): string {
+  return zone.split("-").pop() ?? zone;
+}
+
 function EndpointNode({ data }: NodeProps<EndpointFlowNode>) {
   const Icon = ENDPOINT_ICONS[data.kind];
+  const receivesTraffic = data.kind === "nlb" || data.kind === "ingress" || data.kind === "database";
   return (
     <div className={"flow-node endpoint-node endpoint-" + data.kind}>
-      {data.kind === "lb" || data.kind === "database" ? (
+      {receivesTraffic ? (
         <Handle type="target" id="in" position={Position.Left} className="flow-handle" isConnectable={false} />
       ) : null}
-      {data.kind === "lb" ? (
-        <Handle type="target" id="xds" position={Position.Bottom} className="flow-handle" isConnectable={false} />
+      {data.kind === "database" ? (
+        <Handle type="target" id="in-top" position={Position.Top} className="flow-handle" isConnectable={false} />
+      ) : null}
+      {data.kind === "ingress" ? (
+        <Handle type="target" id="control" position={Position.Bottom} className="flow-handle" style={{ left: "50%" }} isConnectable={false} />
       ) : null}
       {data.kind === "manager" ? (
-        <Handle type="source" id="top" position={Position.Top} className="flow-handle" isConnectable={false} />
+        <>
+          <Handle type="source" id="to-ingress" position={Position.Top} className="flow-handle" style={{ left: "30%" }} isConnectable={false} />
+          <Handle type="source" id="to-gateway" position={Position.Top} className="flow-handle" style={{ left: "72%" }} isConnectable={false} />
+          <Handle type="source" id="right" position={Position.Right} className="flow-handle" isConnectable={false} />
+          <Handle type="source" id="bottom" position={Position.Bottom} className="flow-handle" style={{ left: "50%" }} isConnectable={false} />
+        </>
       ) : null}
       <span className="flow-node-icon">
         <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
@@ -75,11 +98,8 @@ function EndpointNode({ data }: NodeProps<EndpointFlowNode>) {
           <span className="flow-node-detail" key={line}>{line}</span>
         ))}
       </span>
-      {data.kind === "visitors" || data.kind === "lb" ? (
+      {data.kind === "visitors" || data.kind === "nlb" || data.kind === "ingress" ? (
         <Handle type="source" id="out" position={Position.Right} className="flow-handle" isConnectable={false} />
-      ) : null}
-      {data.kind === "manager" ? (
-        <Handle type="source" id="control" position={Position.Right} className="flow-handle" isConnectable={false} />
       ) : null}
     </div>
   );
@@ -89,11 +109,24 @@ function PoolNode({ data }: NodeProps<PoolFlowNode>) {
   const pool = data.summary;
   const Icon = SERVICE_ICONS[pool.service];
   const hot = pool.pool.cpuPercent > pool.targetCpuPercent;
+  const isGateway = pool.service === "gateway";
   return (
     <div className="flow-node pool-flow-node" data-service={pool.service} data-phase={pool.phase}>
       <Handle type="target" id="in" position={Position.Left} className="flow-handle" isConnectable={false} />
-      <Handle type="target" id="control" position={Position.Bottom} className="flow-handle" isConnectable={false} />
+      <Handle type="target" id="top" position={Position.Top} className="flow-handle" isConnectable={false} />
       <Handle type="source" id="out" position={Position.Right} className="flow-handle" isConnectable={false} />
+      {isGateway ? (
+        <>
+          <Handle type="target" id="control" position={Position.Bottom} className="flow-handle" style={{ left: "12%" }} isConnectable={false} />
+          <Handle type="source" id="to-auth" position={Position.Bottom} className="flow-handle" style={{ left: "36%" }} isConnectable={false} />
+          <Handle type="source" id="to-links" position={Position.Bottom} className="flow-handle" style={{ left: "78%" }} isConnectable={false} />
+        </>
+      ) : (
+        <>
+          <Handle type="target" id="control" position={Position.Bottom} className="flow-handle" style={{ left: "50%" }} isConnectable={false} />
+          <Handle type="source" id="db" position={Position.Bottom} className="flow-handle" style={{ left: "50%" }} isConnectable={false} />
+        </>
+      )}
       <div className="flow-pool-top">
         <span className="flow-pool-icon">
           <Icon size={14} strokeWidth={1.9} aria-hidden="true" />
@@ -107,6 +140,11 @@ function PoolNode({ data }: NodeProps<PoolFlowNode>) {
         <span className={hot ? "is-hot" : ""}>CPU {formatDecimal(pool.pool.cpuPercent, 1)}%</span>
         <span>target {pool.targetCpuPercent}%</span>
       </div>
+      {isGateway ? (
+        <span className="flow-pool-sidecar" title={"Local Envoy sidecar in each gateway VM; readiness checks admin :9902"}>
+          <Route size={11} strokeWidth={1.9} aria-hidden="true" /> sidecar {SIDECAR_LISTENER}
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -155,6 +193,14 @@ function FlowEdge({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPo
 const nodeTypes: NodeTypes = { endpoint: EndpointNode, pool: PoolNode };
 const edgeTypes: EdgeTypes = { flow: FlowEdge };
 
+const CONTROL_EDGE: FlowData = {
+  color: "var(--muted)",
+  active: false,
+  speed: 2,
+  dashed: true,
+  control: true,
+};
+
 function speedForRps(rps: number): number {
   return Math.max(0.45, Math.min(2.6, 3 / (1 + rps / 80)));
 }
@@ -168,6 +214,21 @@ function trafficLink(pool: PoolSummary, rps: number): FlowData {
     return { color: "var(--muted)", active: false, speed, dashed: true };
   }
   return { color: "var(--critical)", active: false, speed, dashed: false };
+}
+
+function directLink(gateway: PoolSummary | undefined, target: PoolSummary): FlowData {
+  const base = trafficLink(target, target.pool.requestsPerSec);
+  if (!gateway || gateway.vms.length === 0) {
+    return { ...base, color: "var(--muted)", active: false, dashed: true };
+  }
+  if (gateway.healthyCount === 0) {
+    return { ...base, color: "var(--critical)", active: false, dashed: false };
+  }
+  return base;
+}
+
+function edgeFromRps(rps: number): FlowData {
+  return { color: "var(--flow)", active: rps > 0, speed: speedForRps(rps), dashed: rps <= 0 };
 }
 
 interface FlowCanvasProps {
@@ -203,89 +264,173 @@ function FlowCanvas({ summaries, rps }: FlowCanvasProps) {
       focusable: false,
     });
     const items: Array<EndpointFlowNode | PoolFlowNode> = [
-      endpoint("visitors", "visitors", "Visitors", ["Public traffic"], { x: 0, y: 26 }, 120),
-      endpoint("lb", "lb", "Edge LB VM", ["e2-micro · Envoy", "443 TLS · 80 redirect", "private :10000", "admin :9901"], { x: 140, y: 4 }, 196),
-      endpoint("manager", "manager", "Manager VM", ["e2-medium · controller", "xDS :18000 · Prometheus", "HTTP SD + Envoy :9901", "Grafana · Alertmanager"], { x: 72, y: 300 }, 244),
-      endpoint("database", "database", "Neon Postgres", ["external · TLS"], { x: 624, y: 132 }, 140),
+      endpoint("visitors", "visitors", "Visitors", ["Public web"], { x: 0, y: 30 }, 112),
+      endpoint("nlb", "nlb", ANYCAST_NLB_LABEL, ["regional passthrough", "TCP 80/443 · managed"], { x: 126, y: 16 }, 188),
+      endpoint(
+        "ingress",
+        "ingress",
+        "Ingress Envoy pool",
+        [
+          "2 fixed × " + INGRESS_ONE.machineType,
+          INGRESS_ONE.name + " " + zoneLetter(INGRESS_ONE.zone) + " · " + INGRESS_TWO.name + " " + zoneLetter(INGRESS_TWO.zone),
+          "Envoy TLS :443 · :80 redirect",
+          "xDS gateway endpoints only",
+        ],
+        { x: 332, y: 0 },
+        218,
+      ),
+      endpoint(
+        "manager",
+        "manager",
+        "Manager VM",
+        [
+          MANAGER_MACHINE_TYPE + " · controller",
+          "xDS :18000 · Prometheus",
+          "scrape workers + ingress",
+          "Grafana · Alertmanager",
+        ],
+        { x: 0, y: 142 },
+        244,
+      ),
+      endpoint("database", "database", "Neon Postgres", ["external · TLS"], { x: 444, y: 272 }, 140),
     ];
-    const order = ["gateway", "auth", "links"] as const;
-    order.forEach((service, index) => {
+    const positions: Record<string, { x: number; y: number; width: number }> = {
+      gateway: { x: 566, y: 8, width: 190 },
+      auth: { x: 294, y: 160, width: 204 },
+      links: { x: 516, y: 160, width: 204 },
+    };
+    for (const service of ["gateway", "auth", "links"] as const) {
       const summary = byService.get(service);
-      if (!summary) return;
+      if (!summary) continue;
+      const place = positions[service];
       items.push({
         id: "pool-" + service,
         type: "pool",
-        position: { x: 380, y: index * 118 },
+        position: { x: place.x, y: place.y },
         data: { summary },
-        style: { width: 196 },
+        style: { width: place.width },
         draggable: false,
         selectable: false,
         connectable: false,
         focusable: false,
       });
-    });
+    }
     return items;
   }, [byService]);
 
   const edges = useMemo(() => {
-    const controlColor = "var(--muted)";
     const items: InfrastructureEdge[] = [
       {
-        id: "visitors-lb",
+        id: "visitors-nlb",
         source: "visitors",
-        target: "lb",
+        target: "nlb",
         sourceHandle: "out",
         targetHandle: "in",
         type: "flow",
-        data: { color: "var(--flow)", active: rps > 0, speed: speedForRps(rps), dashed: rps <= 0 },
+        data: edgeFromRps(rps),
       },
       {
-        id: "manager-lb",
-        source: "manager",
-        target: "lb",
-        sourceHandle: "top",
-        targetHandle: "xds",
-        type: "flow",
-        data: { color: controlColor, active: false, speed: 2, dashed: true, control: true },
-      },
-    ];
-    for (const service of ["gateway", "auth", "links"] as const) {
-      const summary = byService.get(service);
-      if (!summary) continue;
-      items.push({
-        id: "lb-" + service,
-        source: "lb",
-        target: "pool-" + service,
+        id: "nlb-ingress",
+        source: "nlb",
+        target: "ingress",
         sourceHandle: "out",
         targetHandle: "in",
         type: "flow",
-        data: trafficLink(summary, summary.pool.requestsPerSec),
-      });
-      items.push({
-        id: "manager-" + service,
+        data: edgeFromRps(rps),
+      },
+      {
+        id: "manager-ingress",
         source: "manager",
-        target: "pool-" + service,
-        sourceHandle: "control",
+        target: "ingress",
+        sourceHandle: "to-ingress",
         targetHandle: "control",
         type: "flow",
-        data: { color: controlColor, active: false, speed: 2, dashed: true, control: true },
+        data: { ...CONTROL_EDGE },
+      },
+      {
+        id: "manager-gateway",
+        source: "manager",
+        target: "pool-gateway",
+        sourceHandle: "to-gateway",
+        targetHandle: "control",
+        type: "flow",
+        data: { ...CONTROL_EDGE },
+      },
+      {
+        id: "manager-auth",
+        source: "manager",
+        target: "pool-auth",
+        sourceHandle: "right",
+        targetHandle: "in",
+        type: "flow",
+        data: { ...CONTROL_EDGE },
+      },
+      {
+        id: "manager-links",
+        source: "manager",
+        target: "pool-links",
+        sourceHandle: "bottom",
+        targetHandle: "control",
+        type: "flow",
+        data: { ...CONTROL_EDGE },
+      },
+    ];
+    if (gateway) {
+      items.push({
+        id: "ingress-gateway",
+        source: "ingress",
+        target: "pool-gateway",
+        sourceHandle: "out",
+        targetHandle: "in",
+        type: "flow",
+        data: trafficLink(gateway, gateway.pool.requestsPerSec || rps),
       });
-      if (service !== "gateway") {
-        items.push({
-          id: service + "-database",
-          source: "pool-" + service,
-          target: "database",
-          sourceHandle: "out",
-          targetHandle: "in",
-          type: "flow",
-          data: trafficLink(summary, summary.pool.requestsPerSec),
-        });
-      }
+    }
+    if (auth) {
+      items.push({
+        id: "gateway-auth",
+        source: "pool-gateway",
+        target: "pool-auth",
+        sourceHandle: "to-auth",
+        targetHandle: "top",
+        type: "flow",
+        data: directLink(gateway, auth),
+      });
+      items.push({
+        id: "auth-database",
+        source: "pool-auth",
+        target: "database",
+        sourceHandle: "db",
+        targetHandle: "in",
+        type: "flow",
+        data: trafficLink(auth, auth.pool.requestsPerSec),
+      });
+    }
+    if (links) {
+      items.push({
+        id: "gateway-links",
+        source: "pool-gateway",
+        target: "pool-links",
+        sourceHandle: "to-links",
+        targetHandle: "top",
+        type: "flow",
+        data: directLink(gateway, links),
+      });
+      items.push({
+        id: "links-database",
+        source: "pool-links",
+        target: "database",
+        sourceHandle: "db",
+        targetHandle: "in-top",
+        type: "flow",
+        data: trafficLink(links, links.pool.requestsPerSec),
+      });
     }
     return items;
-  }, [byService, rps]);
+  }, [byService, gateway, auth, links, rps]);
 
-  const refit = () => {
+  // Keep nodes/edges stable across snapshots; positions and topology do not change.
+  const fit = () => {
     fitView({ padding: 0.06, maxZoom: 1, minZoom: 0.5, duration: 0 });
   };
 
@@ -293,10 +438,10 @@ function FlowCanvas({ summaries, rps }: FlowCanvasProps) {
     const element = wrapperRef.current;
     if (!element) return;
     const observer = new ResizeObserver(() => {
-      window.requestAnimationFrame(refit);
+      window.requestAnimationFrame(fit);
     });
     observer.observe(element);
-    const id = window.setTimeout(refit, 80);
+    const id = window.setTimeout(fit, 80);
     return () => {
       observer.disconnect();
       window.clearTimeout(id);
@@ -338,19 +483,27 @@ function FlowCanvas({ summaries, rps }: FlowCanvasProps) {
             Flow speed <strong>{formatInteger(rps)} req/s</strong>
           </span>
         ) : (
-          <span>No healthy workers attached to the LB yet.</span>
+          <span>No healthy workers yet; ingress has no gateway upstream.</span>
         )}
         <span className="flow-legend">
           <span className="flow-legend-item">
             <span className="legend-line legend-flow" aria-hidden="true" /> Traffic
           </span>
           <span className="flow-legend-item">
-            <span className="legend-line legend-control" aria-hidden="true" /> xDS · lifecycle · scrape
+            <span className="legend-line legend-control" aria-hidden="true" /> xDS / scrape
           </span>
           <span className="flow-legend-item">
             <span className="legend-line legend-critical" aria-hidden="true" /> No healthy worker
           </span>
         </span>
+      </div>
+      <div className="flow-note">
+        <p>
+          <strong>Direct path:</strong> each gateway VM calls auth and links over the VPC through its local Envoy sidecar on 127.0.0.1:10000. Requests never return through ingress.
+        </p>
+        <p>
+          <strong>Control &amp; scrape:</strong> manager xDS sends gateway endpoints to the ingress Envoy pair, and auth + links endpoints to the gateway sidecars. Prometheus scrapes worker /metrics via HTTP SD and both ingress admins on :9901.
+        </p>
       </div>
     </>
   );
@@ -369,7 +522,7 @@ export function ArchitecturePanel({ summaries, rps }: ArchitecturePanelProps) {
           <p className="eyebrow">Traffic path</p>
           <h2 id="architecture-heading">Architecture</h2>
         </div>
-        <p className="panel-note">LB :10000 routes gateway to auth and links · manager drives xDS and metrics.</p>
+        <p className="panel-note">Anycast NLB → ingress Envoy pair → gateway. Gateway calls auth/links direct via its local sidecar; no hairpin.</p>
       </div>
 
       <ReactFlowProvider>

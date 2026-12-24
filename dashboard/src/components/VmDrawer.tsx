@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { EChartsCoreOption } from "echarts/core";
 import { X } from "lucide-react";
 import type { DashboardSnapshot, HistoryPoint, LogEntry, Vm } from "../data/types";
-import { CPU_SCALE_DOWN_PERCENT, CPU_TARGET_PERCENT, SERVICE_META } from "../data/services";
+import { CPU_SCALE_DOWN_PERCENT, CPU_TARGET_PERCENT, SERVICE_META, SIDECAR_ADMIN_PORT, SIDECAR_LISTENER, WORKER_MACHINE_TYPE } from "../data/services";
 import {
   makeGrid,
   makeMarkLine,
@@ -208,7 +208,7 @@ export function VmDrawer({ vm, snapshot, points, ctx, logs, onClose, presentatio
             </div>
             <p className="drawer-subtitle">
               <span className="drawer-pool-dot" style={{ backgroundColor: vmColor }} aria-hidden="true" />
-              {serviceLabel} pool · {vm.specs.instanceType} worker · {poolLimit}
+              {serviceLabel} pool · {WORKER_MACHINE_TYPE} worker · {poolLimit}{vm.service === "gateway" ? " · local Envoy sidecar" : ""}
             </p>
           </div>
           <button ref={closeRef} type="button" className="icon-button" onClick={onClose} aria-label="Close worker details" title="Close (Esc)">
@@ -224,12 +224,18 @@ export function VmDrawer({ vm, snapshot, points, ctx, logs, onClose, presentatio
               <div><dt>Type</dt><dd>{vm.specs.instanceType}</dd></div>
               <div><dt>Zone</dt><dd>{vm.zone}</dd></div>
               <div><dt>Private IP</dt><dd>{vm.ipAddress}</dd></div>
-              <div><dt>vCPU</dt><dd>{vm.specs.vcpu} shared</dd></div>
+              <div><dt>vCPU</dt><dd>{vm.specs.vcpu}</dd></div>
               <div><dt>Memory</dt><dd>{vm.specs.memoryGb} GB</dd></div>
               <div><dt>Disk</dt><dd>{vm.specs.diskGb} GB</dd></div>
               <div><dt>Uptime</dt><dd>{formatUptime(uptime)}</dd></div>
+              {vm.service === "gateway" ? <div><dt>Sidecar</dt><dd>Envoy · {SIDECAR_LISTENER}</dd></div> : null}
             </dl>
-            <p className="drawer-source-note">Controller-managed GCE worker · CPU and memory come from Prometheus scraping this VM's /metrics.</p>
+            <p className="drawer-source-note">
+              Controller-managed GCE {vm.specs.instanceType} worker · CPU and memory come from Prometheus scraping this VM's /metrics.
+              {vm.service === "gateway"
+                ? " /readyz also depends on the local Envoy sidecar /ready on :" + SIDECAR_ADMIN_PORT + "."
+                : " Reached directly by gateway sidecars over the VPC; no ingress hairpin."}
+            </p>
           </section>
 
           <section className="drawer-section" aria-label="Worker charts">

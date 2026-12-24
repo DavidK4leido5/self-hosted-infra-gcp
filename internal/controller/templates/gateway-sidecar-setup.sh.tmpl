@@ -1,0 +1,41 @@
+# --- gateway-local Envoy sidecar for direct auth/links load balancing ---
+if ! command -v docker >/dev/null 2>&1; then
+  export DEBIAN_FRONTEND=noninteractive
+  for try in 1 2 3; do
+    if apt-get update -y && apt-get install -y docker.io; then
+      break
+    fi
+    sleep 5
+  done
+fi
+command -v docker >/dev/null 2>&1 || { echo 'docker install failed' >&2; exit 1; }
+systemctl enable --now docker
+
+cat > /etc/shortener/gateway-sidecar.yaml <<'SIDECAREOF'
+{{SIDECAR_CONFIG}}
+SIDECAREOF
+chmod 0600 /etc/shortener/gateway-sidecar.yaml
+
+docker rm -f shortener-gateway-sidecar >/dev/null 2>&1 || true
+for try in 1 2 3; do
+  if docker pull envoyproxy/envoy:v1.39.6 >/dev/null; then
+    break
+  fi
+  sleep 5
+done
+docker image inspect envoyproxy/envoy:v1.39.6 >/dev/null 2>&1 || { echo 'gateway sidecar image pull failed' >&2; exit 1; }
+docker run -d --name shortener-gateway-sidecar --restart unless-stopped --network host --user 0:0 \
+  -e ENVOY_UID=0 \
+  -v /etc/shortener/gateway-sidecar.yaml:/etc/envoy/envoy.yaml:ro \
+  envoyproxy/envoy:v1.39.6 -c /etc/envoy/envoy.yaml --log-level info
+
+sidecar_ready=0
+for attempt in $(seq 1 60); do
+  if curl -fsS --max-time 2 http://127.0.0.1:9902/ready >/dev/null 2>&1; then
+    sidecar_ready=1
+    break
+  fi
+  sleep 1
+done
+[ "$sidecar_ready" = 1 ] || { echo 'gateway sidecar did not become ready' >&2; exit 1; }
+echo 'gateway sidecar started on 127.0.0.1:10000'

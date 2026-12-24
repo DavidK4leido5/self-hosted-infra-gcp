@@ -1,4 +1,4 @@
-// Package xds publishes dynamic Envoy cluster endpoints for the load balancer.
+// Package xds publishes dynamic Envoy cluster endpoints for each data-plane view.
 package xds
 
 import (
@@ -33,28 +33,53 @@ type Endpoint struct {
 // PoolEndpoints maps each configured pool name to its serving endpoints.
 type PoolEndpoints map[string][]Endpoint
 
-// Server serves Envoy's ADS/EDS protocol for one load balancer node.
+// View is one xDS node identity and the service pools its Envoys may see.
+type View struct {
+	NodeID    string
+	PoolNames []string
+}
+
+// Server serves Envoy's ADS/EDS protocol for multiple independent node views.
 type Server struct {
 	listener net.Listener
 	grpc     *grpc.Server
 
-	cache     cachev3.SnapshotCache
-	nodeID    string
-	poolNames []string
+	cache cachev3.SnapshotCache
+	views []viewState
 
 	mu      sync.Mutex
-	lastKey string
 	version atomic.Uint64
 }
 
-// New starts an xDS server on listen. poolNames must list every cluster that
-// Envoy may ask about, even when that pool currently has no endpoints.
-func New(listen, nodeID string, poolNames []string) (*Server, error) {
-	if nodeID == "" {
-		return nil, fmt.Errorf("xds node id is required")
+type viewState struct {
+	nodeID    string
+	poolNames []string
+	lastKey   string
+}
+
+// New starts an xDS server on listen. Each view needs a unique node ID and
+// must list every cluster its Envoys may ask about, even when a pool is empty.
+func New(listen string, views []View) (*Server, error) {
+	if len(views) == 0 {
+		return nil, fmt.Errorf("at least one xds view is required")
 	}
-	names := append([]string(nil), poolNames...)
-	sort.Strings(names)
+	states := make([]viewState, 0, len(views))
+	seen := make(map[string]bool, len(views))
+	for _, view := range views {
+		if view.NodeID == "" {
+			return nil, fmt.Errorf("xds node id is required")
+		}
+		if seen[view.NodeID] {
+			return nil, fmt.Errorf("duplicate xds node id %q", view.NodeID)
+		}
+		if len(view.PoolNames) == 0 {
+			return nil, fmt.Errorf("xds view %q needs at least one pool", view.NodeID)
+		}
+		seen[view.NodeID] = true
+		names := append([]string(nil), view.PoolNames...)
+		sort.Strings(names)
+		states = append(states, viewState{nodeID: view.NodeID, poolNames: names})
+	}
 
 	lis, err := net.Listen("tcp", listen)
 	if err != nil {
@@ -81,11 +106,10 @@ func New(listen, nodeID string, poolNames []string) (*Server, error) {
 	endpointservicev3.RegisterEndpointDiscoveryServiceServer(grpcServer, srv)
 
 	s := &Server{
-		listener:  lis,
-		grpc:      grpcServer,
-		cache:     cache,
-		nodeID:    nodeID,
-		poolNames: names,
+		listener: lis,
+		grpc:     grpcServer,
+		cache:    cache,
+		views:    states,
 	}
 
 	go func() {
@@ -99,20 +123,47 @@ func (s *Server) Addr() string {
 	return s.listener.Addr().String()
 }
 
-// Update publishes the current endpoint set. It is a no-op when the endpoint
-// set is unchanged. Empty pools are still published as empty assignments so
-// Envoy never retains removed backends from an older snapshot.
+// Update publishes each view whose endpoint set changed. Unchanged views keep
+// their current snapshot. Empty pools are still published so Envoy never
+// retains removed backends from an older snapshot.
 func (s *Server) Update(pools PoolEndpoints) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	key := endpointKey(s.poolNames, pools)
-	if key == s.lastKey {
-		return false, nil
+	type pending struct {
+		index    int
+		key      string
+		snapshot cachev3.ResourceSnapshot
 	}
+	var updates []pending
+	for i := range s.views {
+		view := &s.views[i]
+		key := endpointKey(view.poolNames, pools)
+		if key == view.lastKey {
+			continue
+		}
+		version := strconv.FormatUint(s.version.Add(1), 10)
+		snapshot, err := cachev3.NewSnapshot(version, map[resourcev3.Type][]types.Resource{
+			resourcev3.EndpointType: buildAssignments(view.poolNames, pools),
+		})
+		if err != nil {
+			return false, fmt.Errorf("build xds snapshot for %s: %w", view.nodeID, err)
+		}
+		updates = append(updates, pending{index: i, key: key, snapshot: snapshot})
+	}
+	for _, update := range updates {
+		view := &s.views[update.index]
+		if err := s.cache.SetSnapshot(context.Background(), view.nodeID, update.snapshot); err != nil {
+			return false, fmt.Errorf("set xds snapshot for %s: %w", view.nodeID, err)
+		}
+		view.lastKey = update.key
+	}
+	return len(updates) > 0, nil
+}
 
-	assignments := make([]types.Resource, 0, len(s.poolNames))
-	for _, name := range s.poolNames {
+func buildAssignments(poolNames []string, pools PoolEndpoints) []types.Resource {
+	assignments := make([]types.Resource, 0, len(poolNames))
+	for _, name := range poolNames {
 		list := append([]Endpoint(nil), pools[name]...)
 		sort.Slice(list, func(i, j int) bool {
 			if list[i].Address != list[j].Address {
@@ -146,19 +197,7 @@ func (s *Server) Update(pools PoolEndpoints) (bool, error) {
 		}
 		assignments = append(assignments, cla)
 	}
-
-	version := strconv.FormatUint(s.version.Add(1), 10)
-	snapshot, err := cachev3.NewSnapshot(version, map[resourcev3.Type][]types.Resource{
-		resourcev3.EndpointType: assignments,
-	})
-	if err != nil {
-		return false, fmt.Errorf("build xds snapshot: %w", err)
-	}
-	if err := s.cache.SetSnapshot(context.Background(), s.nodeID, snapshot); err != nil {
-		return false, fmt.Errorf("set xds snapshot: %w", err)
-	}
-	s.lastKey = key
-	return true, nil
+	return assignments
 }
 
 // Close stops the gRPC server and releases its listener.

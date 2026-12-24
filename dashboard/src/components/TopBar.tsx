@@ -87,10 +87,10 @@ export function TopBar({
             <FleetMark />
             <div className="brand-copy">
               <h1>Shortener Fleet</h1>
-              <p>Self-hosted VM pool control room</p>
+              <p>Anycast ingress · VM pool control room</p>
             </div>
           </div>
-          <span className={"source-chip " + (isMock ? "is-mock" : "")} title={isMock ? "Mock data: a scripted 3-minute pool story with CPU autoscaling and self-heal. Add ?state=loading, empty, disconnected, reconnecting, or stale to preview connection states." : "Snapshot API source"}>
+          <span className={"source-chip " + (isMock ? "is-mock" : "")} title={isMock ? "Mock data: a scripted 3-minute story with an anycast NLB, Envoy ingress pair, gateway sidecars, CPU autoscaling, and self-heal. Add ?state=loading, empty, disconnected, reconnecting, or stale to preview connection states." : "Snapshot API source"}>
             {isMock ? <FlaskConical size={13} aria-hidden="true" /> : <Activity size={13} aria-hidden="true" />}
             {isMock ? "Mock data" : "API source"}
           </span>

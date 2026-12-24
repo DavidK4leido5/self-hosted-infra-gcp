@@ -203,7 +203,7 @@ export default function App() {
         </div>
         <footer className="page-footer hide-present">
           <span>
-            {source.kind === "mock" ? "Mock data: scripted 3-minute pool story" : "Snapshot API source"} · All times local
+            {source.kind === "mock" ? "Mock data: scripted 3-minute anycast pool story" : "Snapshot API source"} · All times local
           </span>
           <span>F presentation · Esc closes detail · Click a worker to inspect</span>
         </footer>

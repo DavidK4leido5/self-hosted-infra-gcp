@@ -35,6 +35,8 @@ LimitNOFILE=65536
 WantedBy=multi-user.target
 UNITEOF
 
+{{SIDECAR_SETUP}}
+
 systemctl daemon-reload
 systemctl enable "$UNIT" >/dev/null
 systemctl restart "$UNIT"

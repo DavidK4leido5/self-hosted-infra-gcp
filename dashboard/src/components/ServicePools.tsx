@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import type { PoolPhase, PoolSummary } from "../data/selectors";
+import { FIXED_INFRA_VM_COUNT, INGRESS_INSTANCES, MANAGER_MACHINE_TYPE, WORKER_MACHINE_TYPE } from "../data/services";
 import { SERVICE_ICONS, VM_STATE_META, VM_TONE, type ToneName } from "../stateMeta";
 import type { Vm } from "../data/types";
 import { clamp, formatDecimal, formatUptime } from "../lib/utils";
@@ -152,11 +153,21 @@ export function ServicePools({
             </button>
           ) : (
             <span className="section-hint">
-              {vms.length === 0 ? "No workers reporting yet." : "One service per e2-small VM. Click a worker to inspect."}
+              {vms.length === 0 ? "No workers reporting yet." : "One service per " + WORKER_MACHINE_TYPE + " VM. Click a worker to inspect."}
             </span>
           )}
         </div>
       </div>
+
+      <p className="fixed-infra-line">
+        <span className="fixed-infra-label">Fixed infra · {FIXED_INFRA_VM_COUNT} VMs, not in worker count</span>
+        {INGRESS_INSTANCES.map((instance) => (
+          <span className="fixed-infra-item" key={instance.name}>
+            <strong>{instance.name}</strong> · {instance.machineType} · {instance.zone}
+          </span>
+        ))}
+        <span className="fixed-infra-item"><strong>manager</strong> · {MANAGER_MACHINE_TYPE}</span>
+      </p>
 
       <div className="pools-list">
         {pools.map((pool) => {
@@ -184,7 +195,7 @@ export function ServicePools({
                     <span> / {pool.maxVms}</span>
                   </span>
                 </div>
-                <p className="pool-role">{pool.role} · e2-small</p>
+                <p className="pool-role">{pool.role} · <span className="nowrap">{WORKER_MACHINE_TYPE}</span></p>
                 <div className="pool-cpu-row">
                   <span className={"pool-cpu " + (hot ? "is-hot" : "")}>
                     CPU <strong>{formatDecimal(pool.pool.cpuPercent, 1)}%</strong>

@@ -87,6 +87,17 @@ func TestGCPProviderCreatePayload(t *testing.T) {
 	if labels["shortener-managed"] != "true" || labels["shortener-pool"] != "gateway" {
 		t.Errorf("labels = %#v", labels)
 	}
+	tags, _ := captured["tags"].(map[string]any)
+	tagItems, _ := tags["items"].([]any)
+	gotTags := make([]string, 0, len(tagItems))
+	for _, raw := range tagItems {
+		if tag, ok := raw.(string); ok {
+			gotTags = append(gotTags, tag)
+		}
+	}
+	if strings.Join(gotTags, ",") != "shortener-worker,shortener-gateway" {
+		t.Errorf("tags = %v", gotTags)
+	}
 	metadata, _ := captured["metadata"].(map[string]any)
 	items, _ := metadata["items"].([]any)
 	foundStartup := false

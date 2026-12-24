@@ -39,6 +39,15 @@ func main() {
 	m := metrics.New("gateway")
 	app := gateway.NewHandler(gateway.Config{AuthURL: authURL, LinksURL: linksURL})
 	gate := &lifecycle.Gate{}
+	sidecarURL := os.Getenv("SIDECAR_ADMIN_URL")
+	if sidecarURL != "" {
+		check, err := lifecycle.NewHTTPReadyCheck(sidecarURL)
+		if err != nil {
+			slog.Error("invalid SIDECAR_ADMIN_URL", "err", err)
+			os.Exit(1)
+		}
+		gate.ReadyCheck = check
+	}
 	mux := http.NewServeMux()
 	mux.Handle("GET /metrics", m.Handler())
 	mux.Handle("/", gate.Middleware(m.Middleware(app)))
@@ -52,7 +61,7 @@ func main() {
 		IdleTimeout:       60 * time.Second,
 	}
 
-	slog.Info("gateway listening", "addr", srv.Addr, "auth", authURL.String(), "links", linksURL.String())
+	slog.Info("gateway listening", "addr", srv.Addr, "auth", authURL.String(), "links", linksURL.String(), "sidecar_ready_check", sidecarURL != "")
 	if err := lifecycle.Run(srv, gate, lifecycle.DefaultDrain); err != nil {
 		slog.Error("gateway stopped", "err", err)
 		os.Exit(1)

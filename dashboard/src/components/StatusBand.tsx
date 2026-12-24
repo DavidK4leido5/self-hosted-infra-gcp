@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import { ArrowUpDown, CircleAlert, CircleCheck, CircleDashed, RefreshCw } from "lucide-react";
 import type { DashboardSnapshot, HistoryPoint, SystemPhase } from "../data/types";
 import type { SystemSummary } from "../data/selectors";
+import { FIXED_INFRA_VM_COUNT, WORKER_MACHINE_TYPE } from "../data/services";
 import { formatDecimal, formatInteger } from "../lib/utils";
 import { Sparkline } from "./Sparkline";
 
@@ -59,7 +60,7 @@ export function StatusBand({ snapshot, summary }: StatusBandProps) {
               <span>{summary.stateLabel}</span>
             </span>
             <span className="policy-note">
-              target {summary.targetCpuPercent}% CPU · scale-in &lt;{summary.scaleDownCpuPercent}% · e2-small workers
+              target {summary.targetCpuPercent}% CPU · scale-in &lt;{summary.scaleDownCpuPercent}% · {WORKER_MACHINE_TYPE} workers · +{FIXED_INFRA_VM_COUNT} fixed infra
             </span>
           </div>
           <p className="status-sentence">{summary.sentence}</p>

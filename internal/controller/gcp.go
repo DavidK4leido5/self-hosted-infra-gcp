@@ -225,7 +225,7 @@ func (p *GCPProvider) Create(ctx context.Context, req CreateRequest) error {
 				"subnetwork": p.subnetworkURL(),
 			},
 		},
-		"tags": map[string]any{"items": []string{p.cfg.WorkerTag}},
+		"tags": map[string]any{"items": workerTags(p.cfg.WorkerTag, req.Pool)},
 		"labels": map[string]string{
 			"shortener-managed": "true",
 			"shortener-pool":    req.Pool,
@@ -256,6 +256,22 @@ func (p *GCPProvider) Create(ctx context.Context, req CreateRequest) error {
 		return nil
 	}
 	return err
+}
+
+// workerTags gives the controller-wide tag plus a pool tag used by firewalls
+// for direct gateway-to-auth/links traffic.
+func workerTags(base, pool string) []string {
+	tags := make([]string, 0, 2)
+	if base != "" {
+		tags = append(tags, base)
+	}
+	if pool != "" {
+		tag := "shortener-" + pool
+		if tag != base {
+			tags = append(tags, tag)
+		}
+	}
+	return tags
 }
 
 // Delete removes one worker. Missing instances are treated as already gone.

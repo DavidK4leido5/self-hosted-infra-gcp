@@ -8,7 +8,6 @@ import (
 func testBootstrap() BootstrapConfig {
 	return BootstrapConfig{
 		ManagerURL:   "http://10.10.0.10:8080",
-		LBPrivateIP:  "10.10.0.11",
 		DatabaseURL:  "postgres://user:pass@example.neon.tech/db?sslmode=require",
 		CookieSecure: true,
 	}
@@ -22,11 +21,17 @@ func TestServiceBootstrapScripts(t *testing.T) {
 	}
 	for _, want := range []string{
 		"http://10.10.0.10:8080/artifacts/gateway",
-		"AUTH_URL=\"http://10.10.0.11:10000\"",
-		"LINKS_URL=\"http://10.10.0.11:10000\"",
+		"AUTH_URL=\"http://127.0.0.1:10000\"",
+		"LINKS_URL=\"http://127.0.0.1:10000\"",
+		"SIDECAR_ADMIN_URL=\"http://127.0.0.1:9902/ready\"",
 		"PORT=\"8080\"",
 		"POOL='gateway'",
 		"UNIT=\"shortener-$POOL.service\"",
+		"id: shortener-gateway-sidecar",
+		"address: \"10.10.0.10\"",
+		"docker pull envoyproxy/envoy:v1.39.6",
+		"--network host",
+		"http://127.0.0.1:9902/ready",
 	} {
 		if !strings.Contains(gw, want) {
 			t.Errorf("gateway script missing %q", want)
@@ -34,6 +39,9 @@ func TestServiceBootstrapScripts(t *testing.T) {
 	}
 	if strings.Contains(gw, "DATABASE_URL") {
 		t.Error("gateway script should not contain the database URL")
+	}
+	if strings.Contains(gw, "{{SIDECAR_CONFIG}}") || strings.Contains(gw, "{{SIDECAR_SETUP}}") {
+		t.Error("gateway script still contains template placeholders")
 	}
 
 	auth, err := b.ServiceBootstrapScript("auth", 8081)
@@ -52,6 +60,9 @@ func TestServiceBootstrapScripts(t *testing.T) {
 	}
 	if strings.Contains(auth, "AUTH_URL") {
 		t.Error("auth script should not contain gateway AUTH_URL")
+	}
+	if strings.Contains(auth, "gateway-sidecar") || strings.Contains(auth, "docker run") {
+		t.Error("auth script should not install the gateway sidecar")
 	}
 
 	links, err := b.ServiceBootstrapScript("links", 8082)
@@ -96,6 +107,11 @@ func TestBootstrapRejectsBadInputs(t *testing.T) {
 	b.DatabaseURL = ""
 	if err := b.Validate(); err == nil {
 		t.Error("missing database URL should fail validation")
+	}
+	b = testBootstrap()
+	b.ManagerURL = "http://manager.example:8080"
+	if _, err := b.ServiceBootstrapScript("gateway", 8080); err == nil {
+		t.Error("gateway sidecar should require an IP xDS host")
 	}
 }
 

@@ -38,7 +38,7 @@ export function LoadingDashboard() {
             <p className="eyebrow">Worker pools</p>
             <h2>Service pools</h2>
           </div>
-          <span className="section-hint">Waiting for the first pool snapshot.</span>
+          <span className="section-hint">Waiting for the first worker snapshot.</span>
         </div>
         <div className="pools-list">
           {lanes.map((lane) => (

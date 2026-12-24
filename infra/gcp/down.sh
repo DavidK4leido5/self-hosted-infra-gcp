@@ -2,8 +2,8 @@
 # Tear down every billable GCP resource for this deployment. Run from Git Bash:
 #   bash infra/gcp/down.sh
 # Stops the manager controller, deletes controller-created worker VMs, then
-# destroys the Terraform-managed LB/manager/network resources. Keeps the managed
-# Neon database, local credentials, SSH keys, and Terraform state.
+# destroys the Terraform-managed NLB, ingress/manager VMs, and network resources.
+# Keeps the managed Neon database, local credentials, SSH keys, Terraform state.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -68,7 +68,7 @@ else
   echo "Deleted $WORKER_COUNT controller-created worker VM(s)."
 fi
 
-echo "Destroying Terraform-managed LB VM, manager VM, VPC, subnet, router, NAT, firewall rules, and static IP..."
+echo "Destroying Terraform-managed NLB, ingress VMs, manager VM, VPC, subnet, router, NAT, firewall rules, and anycast IP..."
 terraform destroy -auto-approve -input=false -no-color | tail -n 20
 
 echo

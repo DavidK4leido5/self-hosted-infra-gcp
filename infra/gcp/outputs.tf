@@ -1,16 +1,11 @@
-output "lb_ip" {
-  description = "Static external IP address of the Envoy load balancer VM."
-  value       = google_compute_address.lb.address
-}
-
-output "lb_private_ip" {
-  description = "Private IP address of the load balancer VM on the deployment VPC."
-  value       = google_compute_instance.lb.network_interface[0].network_ip
+output "anycast_ip" {
+  description = "Regional external anycast IP shared by the NLB forwarding rules on ports 80 and 443."
+  value       = google_compute_address.anycast.address
 }
 
 output "lb_domain" {
-  description = "sslip.io hostname for the load balancer's static external IP."
-  value       = "${google_compute_address.lb.address}.sslip.io"
+  description = "sslip.io hostname for the NLB anycast IP."
+  value       = "${google_compute_address.anycast.address}.sslip.io"
 }
 
 output "manager_ip" {
@@ -23,18 +18,38 @@ output "manager_private_ip" {
   value       = google_compute_instance.manager.network_interface[0].network_ip
 }
 
+output "ingress_1_name" {
+  description = "Name of the first Envoy ingress VM."
+  value       = google_compute_instance.ingress[0].name
+}
+
+output "ingress_1_private_ip" {
+  description = "Private IP address of the first Envoy ingress VM."
+  value       = google_compute_instance.ingress[0].network_interface[0].network_ip
+}
+
+output "ingress_2_name" {
+  description = "Name of the second Envoy ingress VM."
+  value       = google_compute_instance.ingress[1].name
+}
+
+output "ingress_2_private_ip" {
+  description = "Private IP address of the second Envoy ingress VM."
+  value       = google_compute_instance.ingress[1].network_interface[0].network_ip
+}
+
 output "project_id" {
   description = "GCP project id used by the controller."
   value       = var.project_id
 }
 
 output "region" {
-  description = "GCP region for the VPC, subnet, router, and NAT."
+  description = "GCP region for the VPC, subnet, router, NAT, and regional NLB."
   value       = var.region
 }
 
 output "zone" {
-  description = "GCP zone for the manager, load balancer, and worker VMs."
+  description = "GCP zone for the manager and controller-created worker VMs."
   value       = var.zone
 }
 
@@ -59,11 +74,11 @@ output "manager_sa_email" {
 }
 
 output "worker_sa_email" {
-  description = "No-role service account attached to the load balancer and worker VMs."
+  description = "No-role service account attached to the ingress and worker VMs."
   value       = google_service_account.worker.email
 }
 
 output "worker_tag" {
-  description = "Network tag applied to controller-created worker VMs for firewall rules."
+  description = "Base network tag applied by the controller to worker VMs for firewall rules."
   value       = local.worker_tag
 }
