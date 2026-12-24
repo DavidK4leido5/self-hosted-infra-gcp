@@ -4,7 +4,7 @@ A four-part walkthrough of the build, the infrastructure decisions, and the test
 
 **Format:** four parts, 36 voiceover blocks. Full read at a relaxed pace is about 10 to 11 minutes, including pauses. Two blocks are marked optional; dropping both gives a tighter cut.
 
-**Recording build:** the live GCP topology is the five-VM gateway + links build (manager, two ingress Envoys, one gateway, one links worker). Auth is intentionally absent and gets its own episode. Some Part 4 numbers come from the earlier full three-pool test runs; those blocks are marked.
+**Recording build:** the live GCP topology is the five-VM gateway + links build (manager, two ingress Envoys, one gateway, one links worker). Auth is intentionally absent and gets its own episode. All Part 4 test numbers come from the earlier full three-pool runs in T-046, T-047, and T-048; say that in 4.1 so the footage and the live build don't get confused.
 
 **Voice direction:** Talk like you're walking a teammate through your screen after you just finished the build. Use contractions. Let the numbers land, and don't announce them like a press release. A small pause after a number or a reveal is better than a dramatic buildup. When in doubt, sound more like yourself and less like a narrator.
 
@@ -58,7 +58,7 @@ A four-part walkthrough of the build, the infrastructure decisions, and the test
 
 **Visual:** Cut from GCP console to the app diagram or a browser showing a short link redirecting.
 
-**VO:** That's honestly most of the GCP vocabulary you need for this. Everything after this is how we used those pieces to run a very small service.
+**VO:** That's most of the GCP vocabulary you need for this. Everything after this is how we used those pieces to run a very small service.
 
 ---
 
@@ -76,7 +76,7 @@ A four-part walkthrough of the build, the infrastructure decisions, and the test
 
 **Visual:** Three boxes: gateway, auth, links, each labelled Go binary, systemd, one VM.
 
-**VO:** We have three services: gateway, auth, and links, and each one is a Go binary that runs under systemd on its own VM. The gateway is the public entry point, auth handles accounts and sessions, and links stores and resolves the short URLs.
+**VO:** We have three services in the codebase: gateway, auth, and links, and each is a Go binary that runs under systemd on its own VM when deployed. The gateway is the public entry point, auth handles accounts and sessions, and links stores and resolves the short URLs.
 
 ### 2.3 Gateway routes
 
@@ -100,7 +100,7 @@ A four-part walkthrough of the build, the infrastructure decisions, and the test
 
 **Visual:** Architecture diagram with auth greyed out; dashboard showing 2 of 8 workers. Repo still shows auth code.
 
-**VO:** One honest caveat: auth isn't deployed in the live build for this recording. We removed its pool to stay inside the GCP CPU quota, so this run is gateway and links only, and auth gets its own video.
+**VO:** One thing to flag: auth isn't deployed in the live build for this recording. We removed its pool to stay inside the GCP CPU quota, so this run is gateway and links only, and auth gets its own video.
 
 ### 2.7 Data and hand-off
 
@@ -196,7 +196,7 @@ A four-part walkthrough of the build, the infrastructure decisions, and the test
 
 **Visual:** Split screen: k6 terminal on one side, live dashboard on the other. Title card: Several of our tests.
 
-**VO:** We ran several tests, and the point wasn't just to collect green checkmarks. We wanted to see where the design actually broke, and some of the numbers here come from our earlier full three-pool run before we trimmed the live topology.
+**VO:** We ran several tests, and the point wasn't just to collect green checkmarks. We wanted to see where the design hit its limits, and all of these runs are from the earlier full three-pool build before we trimmed the live topology to gateway and links.
 
 ### 4.2 Gateway autoscale
 
@@ -214,13 +214,13 @@ A four-part walkthrough of the build, the infrastructure decisions, and the test
 
 **Visual:** k6 at 50 redirects per second; terminal deletes the only links VM. Dashboard: links workers 1 to 0, error rate climbs, first 503 at 5 seconds and recovery at 100 seconds. Then replacement worker and Self-heal event.
 
-**VO:** Then we did something a little mean: we ran 50 redirects per second and deleted the only links worker on purpose. The first 503 came about five seconds after the delete, and redirects didn't return until 100 seconds later, so that's a 95-second outage with about 87 percent failed requests. The controller created a replacement and recorded a self-heal event, and this is not a zero-downtime test, because a minimum of one means there is a gap.
+**VO:** Then we did something a little mean: we ran 50 redirects per second and deleted the only links worker on purpose. The first 503 came about five seconds after the delete, and redirects didn't return until 100 seconds after the delete, so that's a 95-second outage with about 87 percent failed requests. The controller created a replacement and recorded a self-heal event, and this is not a zero-downtime test, because a minimum of one means there is a gap.
 
 ### 4.5 Links: the DB surprise
 
 **Visual:** Direct links load chart; CPU near 28 percent while p95 climbs to about one second. Annotate default pool of four connections. Then temporary pool of 16, 4,343 rps, p95 82 ms, CPU 65 percent, Scale up Links 1 to 2; then restore setting.
 
-**VO:** The links pool had its own surprise: with the default database pool of four connections, direct redirect load plateaued around 1,400 requests per second with p95 near one second while CPU was still around 28 percent, so the CPU autoscaler had nothing to react to. After temporarily raising the connection pool to 16, the test reached 4,343 requests per second with a p95 of 82 milliseconds, and CPU hit 65 percent, which finally triggered a scale-up. We put the pool setting back afterward, because that was a test-only change.
+**VO:** The links pool had its own surprise: with the default database pool of four connections, direct redirect load plateaued around 1,400 requests per second with p95 near one second while CPU was still around 28 percent, so the CPU autoscaler had nothing to react to. After temporarily raising the connection pool to 16, the dedicated run averaged 4,343 requests per second at a p95 of 82 milliseconds, and a top-up of 1,100 requests per second in the final seconds pushed CPU to 65 percent and triggered the scale-up. We restored the pool setting afterward, because that was a test-only change.
 
 ### 4.6 Auth: a teaser (optional)
 
@@ -232,7 +232,7 @@ A four-part walkthrough of the build, the infrastructure decisions, and the test
 
 **Visual:** Quota page and a simple budget: full topology 9 CPU units before scaling, 12 limit; one extra worker at a time; requests for more rejected.
 
-**VO:** The last lesson was quota. The full setup had 12 CPUs and 8 instances, and the three pools plus fixed VMs used nine CPU units before scaling, so only one extra worker fit at a time, and the requests to go beyond it were rejected by quota.
+**VO:** The last lesson was quota. The project limits were 12 CPUs and 8 instances, and the full three-pool setup used nine CPU units and six instances before scaling. Only one extra worker fit at a time, and requests beyond that were rejected by quota.
 
 ### 4.8 What we actually record
 
@@ -244,13 +244,13 @@ A four-part walkthrough of the build, the infrastructure decisions, and the test
 
 **Visual:** Slow pan over architecture diagram, then dashboard, then terminal, then end card.
 
-**VO:** If I had to summarize what we learned, the application was the easy part. The real work was deciding what should scale, what should heal, what should fail loudly, and what should be written down as a known limit.
+**VO:** The app itself was straightforward. The harder part was deciding what to scale, what to replace automatically, and which limits to document.
 
 ### 4.10 End card
 
 **Visual:** End card: Shortener Fleet on GCP. Repo link and dashboard link. Maybe display the five VM names small.
 
-**VO:** It's not a production platform, but it's a system whose behavior we can explain, measure, and tear down with one command. And honestly, that's exactly what I wanted from this project.
+**VO:** It's not a production platform, but it's a system whose behavior we can explain, measure, and tear down with one command. That's what I wanted from this project.
 
 ---
 
@@ -265,8 +265,8 @@ A four-part walkthrough of the build, the infrastructure decisions, and the test
 ## Short-cut guide
 
 - **Full cut, about 10 to 11 minutes:** use every block.
-- **Tighter cut, about 9 to 10 minutes:** drop 4.3 and 4.6. If you keep those, say clearly that 4.3 is from the earlier full three-pool build and 4.6 is a teaser for the auth episode.
-- **If you have no archived full-stack footage:** drop 4.3 and 4.6. The gateway test, self-heal test, links test, and quota lesson still tell the story.
+- **Tighter cut, about 9 to 10 minutes:** drop 4.3 and 4.6. All Part 4 results are from the earlier full three-pool runs; establish that in 4.1 rather than implying they were recorded on the reduced stack.
+- **If you have no archived auth footage:** drop 4.3 and 4.6. The gateway test, self-heal test, links test, and quota lesson still tell the story.
 - **If you need a hard stop under 8 minutes:** also tighten 3.2, 3.5, 3.7, and 4.5, or move the links DB finding into a separate video.
 
 ## Fact sheet for the edit
@@ -274,6 +274,6 @@ A four-part walkthrough of the build, the infrastructure decisions, and the test
 - Gateway test: 1,500 redirects per second, 236,638 requests, 0 failures, p95 about 102 ms, gateway CPU about 67.5 percent, scale 1 to 2, post-scale CPU about 37 percent.
 - Full-stack default (earlier three-pool run): 1,500 redirects per second plus 2 logins per second, 206,969 requests, 0 failures, p95 75.14 ms, gateway 1 to 2, auth 30.99 percent CPU, links 27.85 percent CPU.
 - Self-heal: 50 redirects per second, 5,501 requests, first 503 after 5 seconds, 302 restored after 100 seconds, 95-second observed outage, 87.16 percent failed requests, replacement links worker, self-heal event.
-- Links direct load: default pool of 4 connections plateaued around 1,400 rps at p95 near 1 second with CPU near 28 percent. With pool of 16: 4,343.6 rps, 0 failures, p95 82.15 ms, CPU peak 65.2 percent, scale 1 to 2; setting restored afterward.
+- Links direct load: default pool of 4 connections plateaued around 1,400 rps at p95 near 1 second with CPU near 28 percent. With pool of 16: 4,343.6 rps, 0 failures, p95 82.15 ms, plus a 1,100 rps manager top-up that pushed CPU peak to 65.2 percent and triggered scale 1 to 2; setting restored afterward.
 - Auth (optional teaser): 8 logins per second, one worker at 100 percent CPU, two workers at 68.2 percent, third blocked by quota, about 35.6 percent gateway-to-auth errors at the snapshot.
 - Quota: full topology baseline 9 CPU units and 6 instances; limit 12 CPU units and 8 instances; reduced showcase baseline 7 CPU units and 5 instances; configured maxima 25 CPU units and 14 instances.
