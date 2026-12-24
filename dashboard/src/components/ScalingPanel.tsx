@@ -48,8 +48,8 @@ function buildCpuOption(
   ctx: ChartContext,
   points: HistoryPoint[],
   selected: SelectedVm | null,
-  target: number,
-  scaleDown: number,
+  target: number | null,
+  scaleDown: number | null,
   services: readonly ServiceName[],
 ): EChartsCoreOption | null {
   if (points.length === 0) return null;
@@ -95,7 +95,7 @@ function buildCpuOption(
     if (series.length === 0) return null;
   }
 
-  const markLine = makeMarkLine(ctx, cpuThresholds(ctx, target, scaleDown));
+  const markLine = target === null || scaleDown === null ? undefined : makeMarkLine(ctx, cpuThresholds(ctx, target, scaleDown));
   if (markLine) series[0].markLine = markLine;
 
   return {
@@ -187,8 +187,10 @@ export function ScalingPanel({
 }: ScalingPanelProps) {
   const identity = findVmIdentity(points, snapshot.vms, selectedVmId);
   const selected: SelectedVm | null = selectedVmId && identity ? { vmId: selectedVmId, ...identity } : null;
-  const target = snapshot.pools[0]?.targetCpuPercent ?? CPU_TARGET_PERCENT;
-  const scaleDown = snapshot.pools[0]?.scaleDownCpuPercent ?? CPU_SCALE_DOWN_PERCENT;
+  const selectedPool = selected ? snapshot.pools.find((pool) => pool.service === selected.service) : undefined;
+  const mixedTargets = new Set(snapshot.pools.map((pool) => pool.targetCpuPercent)).size > 1;
+  const target = selectedPool?.targetCpuPercent ?? (mixedTargets ? null : snapshot.pools[0]?.targetCpuPercent ?? CPU_TARGET_PERCENT);
+  const scaleDown = selectedPool?.scaleDownCpuPercent ?? (mixedTargets ? null : snapshot.pools[0]?.scaleDownCpuPercent ?? CPU_SCALE_DOWN_PERCENT);
   const services = presentPoolServices(snapshot);
   const cpuOption = buildCpuOption(ctx, points, selected, target, scaleDown, services);
   const workersOption = buildWorkersOption(ctx, points, snapshot, services);
@@ -202,7 +204,11 @@ export function ScalingPanel({
           <p className="eyebrow">Autoscaling</p>
           <h2 id="scaling-heading">Pool scaling</h2>
         </div>
-        <p className="panel-note">Step lines · {rangeLabel} · up &gt;{target}% · down &lt;{scaleDown}%</p>
+        <p className="panel-note">
+          {target === null || scaleDown === null
+            ? "Per-pool targets · " + rangeLabel
+            : "Step lines · " + rangeLabel + " · up >" + target + "% · down <" + scaleDown + "%"}
+        </p>
       </div>
 
       <div className="chart-block">
@@ -217,15 +223,23 @@ export function ScalingPanel({
             ) : (
               <PoolLegend ctx={ctx} services={services} />
             )}
-            <span className="legend-item"><span className="legend-swatch legend-dashed-warning" aria-hidden="true" />Target {target}%</span>
-            <span className="legend-item"><span className="legend-swatch legend-dashed-muted" aria-hidden="true" />Scale-in {scaleDown}%</span>
+            {target === null || scaleDown === null ? (
+              <span className="legend-item"><span className="legend-swatch legend-dashed-warning" aria-hidden="true" />Targets vary by pool</span>
+            ) : (
+              <span className="legend-item"><span className="legend-swatch legend-dashed-warning" aria-hidden="true" />Target {target}%</span>
+            )}
+            {scaleDown === null ? (
+              <span className="legend-item"><span className="legend-swatch legend-dashed-muted" aria-hidden="true" />Scale-in at half target</span>
+            ) : (
+              <span className="legend-item"><span className="legend-swatch legend-dashed-muted" aria-hidden="true" />Scale-in {scaleDown}%</span>
+            )}
           </div>
         </div>
         {cpuOption ? (
           <EChart
             option={cpuOption}
             height={CHART_HEIGHT}
-            ariaLabel={(selected ? selected.name : labelList(services.map((service) => SERVICE_META[service].label)) + " pools") + " CPU percent versus the " + target + " percent scale-up target and " + scaleDown + " percent scale-in threshold over the " + rangeLabel + "."}
+            ariaLabel={(selected ? selected.name : labelList(services.map((service) => SERVICE_META[service].label)) + " pools") + (target === null || scaleDown === null ? " CPU percent with per-pool scale-up targets and half-target scale-in thresholds over the " + rangeLabel + "." : " CPU percent versus the " + target + " percent scale-up target and " + scaleDown + " percent scale-in threshold over the " + rangeLabel + ".")}
           />
         ) : (
           <div className="chart-empty" style={{ height: CHART_HEIGHT + "px" }}>

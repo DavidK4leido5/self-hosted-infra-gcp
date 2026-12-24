@@ -41,7 +41,7 @@ export function StatusBand({ snapshot, summary }: StatusBandProps) {
   const p95Values = sparkValues(history, snapshot.timestamp, "p95LatencyMs");
   const errorValues = sparkValues(history, snapshot.timestamp, "errorRatePercent");
   const errorTone = metrics.errorRatePercent >= 1 ? "critical" : "neutral";
-  const cpuHot = metrics.peakPoolCpuPercent > summary.targetCpuPercent;
+  const cpuHot = summary.pools.some((pool) => pool.pool.cpuPercent > pool.targetCpuPercent);
 
   return (
     <section className="status-band" aria-labelledby="status-heading">
@@ -60,7 +60,7 @@ export function StatusBand({ snapshot, summary }: StatusBandProps) {
               <span>{summary.stateLabel}</span>
             </span>
             <span className="policy-note">
-              target {summary.targetCpuPercent}% CPU · scale-in &lt;{summary.scaleDownCpuPercent}% · {WORKER_MACHINE_TYPE} workers · +{FIXED_INFRA_VM_COUNT} fixed infra
+              {summary.policyNote} · {WORKER_MACHINE_TYPE} workers · +{FIXED_INFRA_VM_COUNT} fixed infra
             </span>
           </div>
           <p className="status-sentence">{summary.sentence}</p>

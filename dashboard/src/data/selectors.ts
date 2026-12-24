@@ -126,6 +126,7 @@ export interface SystemSummary {
   selfHealingCount: number;
   targetCpuPercent: number;
   scaleDownCpuPercent: number;
+  policyNote: string;
 }
 
 export function labelList(labels: string[]): string {
@@ -157,6 +158,10 @@ export function summarizeSystem(snapshot: DashboardSnapshot): SystemSummary {
   const selfHealingCount = pools.reduce((total, pool) => total + pool.selfHealingCount, 0);
   const targetCpuPercent = pools[0]?.pool.targetCpuPercent ?? CPU_TARGET_PERCENT;
   const scaleDownCpuPercent = pools[0]?.pool.scaleDownCpuPercent ?? CPU_SCALE_DOWN_PERCENT;
+  const policyNote =
+    new Set(pools.map((pool) => pool.targetCpuPercent)).size > 1
+      ? "targets " + labelList(pools.map((pool) => pool.label.toLowerCase() + " " + pool.targetCpuPercent + "%")) + " / scale-in at half target"
+      : "target " + targetCpuPercent + "% CPU / scale-in <" + scaleDownCpuPercent + "%";
 
   let phase: SystemPhase = "healthy";
   if (snapshot.vms.length === 0) {
@@ -232,7 +237,7 @@ export function summarizeSystem(snapshot: DashboardSnapshot): SystemSummary {
     }
   } else {
     const hottest = [...pools].sort((a, b) => b.pool.cpuPercent - a.pool.cpuPercent)[0];
-    sentence = "All pools healthy. Highest CPU is " + Math.round(hottest?.pool.cpuPercent ?? 0) + "% in " + (hottest?.label.toLowerCase() ?? "the fleet") + ", target " + targetCpuPercent + "%.";
+    sentence = "All pools healthy. Highest CPU is " + Math.round(hottest?.pool.cpuPercent ?? 0) + "% in " + (hottest?.label.toLowerCase() ?? "the fleet") + ", target " + (hottest?.targetCpuPercent ?? targetCpuPercent) + "%.";
   }
 
   return {
@@ -249,6 +254,7 @@ export function summarizeSystem(snapshot: DashboardSnapshot): SystemSummary {
     selfHealingCount,
     targetCpuPercent,
     scaleDownCpuPercent,
+    policyNote,
   };
 }
 
