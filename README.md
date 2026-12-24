@@ -211,10 +211,11 @@ limits and deferred improvements:
   `CPUS_ALL_REGIONS` and 8 instances. The baseline uses 9 CPU quota units and 6
   instances, so only one extra `e2-standard-2` fits at a time. Scaling all three
   pools by one worker each needs 15 CPU units and 9 instances; reaching the
-  configured maxima (4 gateway, 3 auth, 4 links) needs 28 CPU units and 14
+  configured maxima (4 gateway, 3 auth, 4 links) needs 25 CPU units and 14
   instances. A Cloud Quotas preference for 32 CPUs / 16 instances was granted
-  only the defaults (12 / 8), and a later 15 CPU / 9 instance preference was
-  denied. Raise both limits before relying on simultaneous scale-out.
+  only the defaults (12 / 8); later 15 CPU / 9 instance and 25 CPU / 14 instance
+  preferences were also denied. Raise both limits before relying on simultaneous
+  scale-out or reaching the configured maxima.
 - **Links DB connection pool and the CPU autoscaling signal.** `pgxpool` defaults
   to `max(4, NumCPU) = 4` connections per links worker. At about 1.4k direct
   redirects/s that produced about 1 s p95 while host CPU stayed near 28%, below

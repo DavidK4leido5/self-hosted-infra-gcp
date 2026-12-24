@@ -27,7 +27,7 @@ Preferences: autoscale-cpus-all-regions-32, autoscale-instances-sg-16.
 
 Impact: at baseline there is room for only one additional e2-standard-2 (2 quota units),
 so gateway, auth and links cannot be scaled out at the same time. The configured maxima
-(4 gateway, 3 auth, 4 links) need 28 CPU quota units and 14 instances.
+(4 gateway, 3 auth, 4 links) need 25 CPU quota units and 14 instances.
 
 --- Links DB pool finding and temporary test-only change ---
 At the default pgxpool max connections (max(4, NumCPU) = 4 on e2-standard-2), direct

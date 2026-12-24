@@ -84,9 +84,11 @@ scene does not trigger links autoscaling; T-046 is the links-scale evidence.
 
 - Quota is CPUS_ALL_REGIONS 12 and INSTANCES 8. The baseline uses 9 CPU quota
   units and 6 instances, leaving room for one extra e2-standard-2. Scaling all
-  three pools by one worker each needs 15 CPU units and 9 instances. A Cloud
-  Quotas preference for 32 CPUs / 16 instances was granted only the defaults
-  (12 / 8), and a later 15 CPU / 9 instance preference was denied.
+  three pools by one worker each needs 15 CPU units and 9 instances. The
+  configured maxima (gateway 4, auth 3, links 4) need 25 CPU units and 14
+  instances. A Cloud Quotas preference for 32 CPUs / 16 instances was granted
+  only the defaults (12 / 8); later 15 CPU / 9 instance and 25 CPU / 14 instance
+  preferences were denied.
 - Reset restarts the controller to clear the dashboard's five-minute history
   and events. It does not change VMs, pool sizes, or the controller code. Only
   the dashboard state is cleared.
