@@ -1,12 +1,12 @@
-# Shortener Fleet on GCP: Showcase Video Script
+﻿# Shortener Fleet on GCP: Showcase Video Script
 
 A four-part walkthrough of the build, the infrastructure decisions, and the tests.
 
-**Format:** four parts, 41 voiceover blocks. Full read at a relaxed pace is about 12 to 13 minutes, including pauses. Two blocks are marked optional; dropping both gives a tighter cut.
+**Format:** four parts, 39 voiceover blocks. Full read at a relaxed pace is about 11 minutes, including pauses.
 
-**Recording build:** the live GCP topology is the five-VM gateway + links build (manager, two ingress Envoys, one gateway, one links worker). Auth is intentionally absent and gets its own episode. All Part 4 test numbers come from the earlier full three-pool runs in T-046, T-047, and T-048; say that in 4.1 so the footage and the live build don't get confused.
+**Recording build:** the live GCP topology is the five-VM gateway + links build (manager, two ingress Envoys, one gateway, one links worker), with both pools capped at two. Auth is intentionally absent and gets its own episode. Part 4 uses the current capped tests T-049, T-050, and T-051. The links self-heal T-047 was recorded before auth was removed, but the links path is unchanged.
 
-**Voice direction:** Talk like you're walking a teammate through your screen after you just finished the build. Use contractions. Let the numbers land, and don't announce them like a press release. A small pause after a number or a reveal is better than a dramatic buildup. When in doubt, sound more like yourself and less like a narrator.
+**Voice direction:** Read it like a short explainer, not a project diary. One idea per shot, plain words, short sentences. Use contractions. Let a number land, then move on. The screen can carry the details.
 
 **Sentence rule:** every **VO** block is one to three complete sentences. Record one block per shot; if you need to shorten the cut, drop a whole block rather than cutting a sentence in half.
 
@@ -190,33 +190,33 @@ A four-part walkthrough of the build, the infrastructure decisions, and the test
 
 ### 3.13 Gateway: sidecar load balancing
 
-**Visual:** Gateway app calls localhost. Sidecar has one cluster for auth and one for links; xDS pushes all healthy endpoints; requests spread across multiple worker instances.
+**Visual:** Gateway app sends auth and links calls to localhost. The sidecar has two clusters and a live list of healthy workers.
 
-**VO:** This is where the gateway layer does its own load balancing. The gateway app doesn't do service discovery: its auth and links URLs point at the local sidecar, and that sidecar has a cluster for each service, filled by xDS with every healthy auth and links endpoint, and balances requests across them.
+**VO:** Each gateway has a small Envoy sidecar on the same VM. The gateway app just calls localhost, and the sidecar spreads those calls across all healthy workers for that service.
 
 ### 3.14 Gateway: two endpoint views
 
-**Visual:** Manager xDS view: ingress gets gateway endpoints; gateway sidecars get auth and links. Highlight no hairpin and separate lists.
+**Visual:** Ingress gets gateway addresses. Gateway sidecars get auth and links addresses. No hairpin.
 
-**VO:** The sidecar only receives auth and links endpoints, while the ingress Envoy only receives gateway endpoints, so neither one gets the full list and internal calls don't hairpin back through ingress. We chose a per-gateway sidecar over one shared internal load balancer because it removes a hop and a failure domain.
+**VO:** Ingress only knows about gateway workers, and the gateway sidecars only know about auth and links. So internal calls stay inside the VPC and never loop back through ingress.
 
 ### 3.15 Gateway: readiness and scale-out
 
-**Visual:** Gateway readiness check includes sidecar admin; new gateway boots, gets sidecar, receives current auth and links endpoint lists; endpoints update automatically.
+**Visual:** Gateway ready check includes sidecar. New gateway boots with its own sidecar and the current worker list.
 
-**VO:** Gateway readiness includes the sidecar's admin ready check, so a gateway doesn't join the pool until its local proxy can route. When gateway CPU crosses target, the controller adds another gateway worker, and that new worker brings its own sidecar and gets the current auth and links endpoint lists automatically.
+**VO:** A gateway is ready only when its sidecar is ready. When the controller adds a new gateway, it starts its own sidecar and gets the current auth and links list.
 
 ### 3.16 Sharp edges
 
-**Visual:** README deferred improvements list: manager SPOF, fixed ingress, min one, quota; note what we'd change.
+**Visual:** Short list: manager is one VM, ingress is fixed, minimum is one, quota is tight.
 
-**VO:** We also know the sharp edges: the manager is a single point of failure, ingress is fixed, every pool has a minimum of one, and GCP quota caps the whole scaling story. If we kept going, the first fixes would be a proper quota bump, better signals for database-bound services, and maybe a managed database with backups.
+**VO:** The weak spots are simple: the manager is one VM, ingress is fixed, every pool has a minimum of one, and GCP quota is tight. If we keep going, I'd add more ingress capacity first, then a better scaling signal for links.
 
 ### 3.17 Hand-off
 
 **Visual:** Cut to terminal running k6 and the dashboard beside it.
 
-**VO:** That's the design in one pass, layer by layer. Now let's actually push it and see what it does.
+**VO:** That's the whole stack. Now let's push it and see where it breaks.
 
 ---
 
@@ -226,89 +226,71 @@ A four-part walkthrough of the build, the infrastructure decisions, and the test
 
 ### 4.1 Testing setup
 
-**Visual:** Split screen: k6 terminal on one side, live dashboard on the other. Title card: Several of our tests.
+**Visual:** Split screen: k6 terminal and live dashboard. Title card: Several of our tests.
 
-**VO:** We ran several tests, and the point wasn't just to collect green checkmarks. We wanted to see where the design hit its limits, and all of these runs are from the earlier full three-pool build before we trimmed the live topology to gateway and links.
+**VO:** We ran three kinds of tests: the default load, a capacity ramp, and self-heal. Both pools are capped at two workers, so each test shows what the system can do with everything it's allowed to use.
 
-### 4.2 Gateway autoscale
+### 4.2 Default load
 
-**Visual:** k6 gateway run scrolling; title overlays: 1,500 redirects per second, 236,638 requests, 0 failures. Then dashboard CPU curve crossing 60 percent, Scale up Gateway 1 to 2, new worker Booting then Healthy, CPU settling near 37 percent.
+**Visual:** k6 runs 1,500 rps, then 2,600. Dashboard: both pools step 1 -> 2; zero errors; p95 stays low.
 
-**VO:** First, the gateway test: k6 sends 1,500 redirects per second through the public anycast IP for about three minutes, and that run did 236,638 requests with zero failures and a p95 around 102 milliseconds. Gateway CPU climbed to about 67 percent, and after three samples the controller scaled it from one worker to two. Both HTTP edges carried about 1,500 requests per second with zero errors, so the extra capacity showed up before users saw a failure.
+**VO:** The default test starts at 1,500 requests per second and steps up to 2,600. Both gateway and links scale from one worker to two, with zero failures and a p95 of 77 milliseconds. At 2,600, gateway sits around 61% CPU and links around 19%.
 
-### 4.3 Full-stack default, earlier run (optional)
+### 4.3 Capacity test
 
-**Visual:** Archived T-048 screenshot or footage: auth worker visible, gateway 2 of 4, HTTP auth edge active. Label: earlier full three-pool run. Optional block.
+**Visual:** Staircase 3,000 -> 4,000 rps; chart: p95 and errors climb; label clean at 2,600.
 
-**VO:** We also ran the full-stack default before trimming auth: 1,500 redirects plus two logins per second. That did 206,969 requests with zero failures and a p95 of 75 milliseconds, gateway scaled from one to two, and auth and links stayed around 31 and 28 percent CPU. It was also where the quota became obvious, because only one spare worker fit and gateway took it.
+**VO:** Then we kept raising the load to find the ceiling. At 2,600 requests per second everything is clean; around 3,000, latency jumps to about two seconds and errors start. At 3,600, we got 3,611 requests per second, but 7% failed and both ingress and gateway were near 100% CPU.
 
-### 4.4 Self-heal
+### 4.4 Links self-heal
 
-**Visual:** k6 at 50 redirects per second; terminal deletes the only links VM. Dashboard: links workers 1 to 0, error rate climbs, first 503 at 5 seconds and recovery at 100 seconds. Then replacement worker and Self-heal event.
+**Visual:** T-047 footage: delete the only links worker at 50 rps; 503s for 95 seconds; replacement appears.
 
-**VO:** Then we did something a little mean: we ran 50 redirects per second and deleted the only links worker on purpose. The first 503 came about five seconds after the delete, and redirects didn't return until 100 seconds after the delete, so that's a 95-second outage with about 87 percent failed requests. The controller created a replacement and recorded a self-heal event, and this is not a zero-downtime test, because a minimum of one means there is a gap.
+**VO:** For self-heal, we deleted the only links worker while sending 50 requests per second. The first 503 came after five seconds, and the 302 came back 100 seconds later, so about 87% of requests failed. The controller did replace the worker, but with one worker there is a real outage.
 
-### 4.5 Links: the DB surprise
+### 4.5 Gateway self-heal
 
-**Visual:** Direct links load chart; CPU near 28 percent while p95 climbs to about one second. Annotate default pool of four connections. Then temporary pool of 16, 4,343 rps, p95 82 ms, CPU 65 percent, Scale up Links 1 to 2; then restore setting.
+**Visual:** T-051 footage: delete the only gateway worker; 503s; new gateway; recovery at 207 seconds.
 
-**VO:** The links pool had its own surprise: with the default database pool of four connections, direct redirect load plateaued around 1,400 requests per second with p95 near one second while CPU was still around 28 percent, so the CPU autoscaler had nothing to react to. After temporarily raising the connection pool to 16, the dedicated run averaged 4,343 requests per second at a p95 of 82 milliseconds, and a top-up of 1,100 requests per second in the final seconds pushed CPU to 65 percent and triggered the scale-up. We restored the pool setting afterward, because that was a test-only change.
+**VO:** We did the same to gateway, and it was slower. The first 503 came after six seconds, and recovery took 207 seconds, with about 93% of requests failing. A new gateway has to start its own sidecar, so it takes longer than links.
 
-### 4.6 Auth: a teaser (optional)
+### 4.6 What the tests show
 
-**Visual:** Archived auth run: two auth workers at 68 percent, a third worker Provisioning, 35 percent gateway-to-auth errors. Label: another episode. Optional block.
+**Visual:** Simple summary: 2,600 clean; around 3,000 the knee; 3,600 errors; single worker deleted means an outage.
 
-**VO:** We also tested auth, and that's the one where eight logins per second pegged one worker at 100 percent CPU, two workers were still at 68 percent, and the third was blocked by quota. That's a whole other episode, because the fix is rate limiting and tuning the password hash cost, not just adding workers.
+**VO:** The results are clear. At two workers per pool, 2,600 requests per second is clean; around 3,000, latency and errors start to climb; and deleting the only worker of a pool causes a real outage.
 
-### 4.7 The quota lesson
+### 4.7 Closing
 
-**Visual:** Quota page and a simple budget: full topology 9 CPU units before scaling, 12 limit; one extra worker at a time; requests for more rejected.
+**Visual:** Slow pan over the architecture diagram, dashboard, terminal, then end card.
 
-**VO:** The last lesson was quota. The project limits were 12 CPUs and 8 instances, and the full three-pool setup used nine CPU units and six instances before scaling. Only one extra worker fit at a time, and requests beyond that were rejected by quota.
+**VO:** This isn't a production platform, but it's a system I can explain, measure, and tear down with one command. That's what I wanted from the project.
 
-### 4.8 What we actually record
+### 4.8 End card
 
-**Visual:** Current five-VM stack and 2 of 4 dashboard; auth pool removed from config while auth source remains.
+**Visual:** End card: Shortener Fleet on GCP. Repo and dashboard links. Five VM names small.
 
-**VO:** For this recording we cut auth from the live topology and kept gateway and links, which is why the dashboard shows two workers out of four. It was the cleanest way to show autoscaling and self-healing inside the quota we had.
-
-### 4.9 Closing
-
-**Visual:** Slow pan over architecture diagram, then dashboard, then terminal, then end card.
-
-**VO:** The app itself was straightforward. The harder part was deciding what to scale, what to replace automatically, and which limits to document.
-
-### 4.10 End card
-
-**Visual:** End card: Shortener Fleet on GCP. Repo link and dashboard link. Maybe display the five VM names small.
-
-**VO:** It's not a production platform, but it's a system whose behavior we can explain, measure, and tear down with one command. That's what I wanted from this project.
+**VO:** Thanks for watching. The code and the full test reports are in the repository.
 
 ---
 
 ## Existing evidence you can cut in
 
-- Gateway scale-up: [T-046 gateway screenshot](testing/runs/T-046-gateway-scale-up.png)
-- Auth test (optional block 4.6): [T-046 auth screenshot](testing/runs/T-046-auth-scale-up.png)
-- Links pool test: [T-046 links screenshot](testing/runs/T-046-links-scale-up.png)
-- Self-heal test: [T-047 screenshot](testing/runs/T-047-selfheal.png)
-- Earlier full-stack default (optional block 4.3): [T-048 screenshot](testing/runs/T-048-default-showcase.png)
+- Default load (T-049): [T-049 dashboard screenshot](testing/runs/T-049-default-capped-pools.png)
+- Capacity ramp (T-050): [T-050 dashboard screenshot](testing/runs/T-050-capacity-staircase.png)
+- Links self-heal (T-047): [T-047 screenshot](testing/runs/T-047-selfheal.png)
+- Gateway self-heal (T-051): [T-051 dashboard screenshot](testing/runs/T-051-selfheal-gateway.png)
 
-## Short-cut guide
+## Cut guide
 
-- **Full cut, about 12 to 13 minutes:** use every block.
-- **Tighter cut, about 11 to 12 minutes:** drop 4.3 and 4.6. All Part 4 results are from the earlier full three-pool runs; establish that in 4.1 rather than implying they were recorded on the reduced stack.
-- **If you have no archived auth footage:** drop 4.3 and 4.6. The gateway test, self-heal test, links test, and quota lesson still tell the story.
-- **If you need a hard stop under 10 minutes:** also tighten 3.2, 3.6, 3.8, 3.10, and 4.5, or move the links DB finding into a separate video.
+- **Full cut, about 11 minutes:** use every block.
+- **Shorter cut, about 10 minutes:** drop 4.3 (capacity) and 4.5 (gateway self-heal). The default load, links self-heal, and the summary still tell the story.
 
 ## Fact sheet for the edit
 
-- Capped default (T-049): 1,500 then 2,600 redirects per second; 633,509 requests, 0 failed, p95 76.61 ms; gateway and links both scaled 1 to 2; at 2,600 rps gateway held about 60.6 to 62.3 percent CPU at the two-worker cap.
-- Capacity staircase (T-050): 2,600 rps is the clean point; the knee is between 2,600 and about 3,000 rps. At the 3,600 target the system delivered 3,611 rps with 7.06 percent errors and 2.04s p95; the highest delivered throughput was about 3,700 rps, not healthy. Both ingress VMs reached about 100 percent CPU while gateway reached 82 to 94 percent and links stayed near 32 percent, so ingress and gateway are co-bottlenecks.
-- Gateway test: 1,500 redirects per second, 236,638 requests, 0 failures, p95 about 102 ms, gateway CPU about 67.5 percent, scale 1 to 2, post-scale CPU about 37 percent.
-- Full-stack default (earlier three-pool run): 1,500 redirects per second plus 2 logins per second, 206,969 requests, 0 failures, p95 75.14 ms, gateway 1 to 2, auth 30.99 percent CPU, links 27.85 percent CPU.
-- Self-heal: 50 redirects per second, 5,501 requests, first 503 after 5 seconds, 302 restored after 100 seconds, 95-second observed outage, 87.16 percent failed requests, replacement links worker, self-heal event.
-- Links direct load: default pool of 4 connections plateaued around 1,400 rps at p95 near 1 second with CPU near 28 percent. With pool of 16: 4,343.6 rps, 0 failures, p95 82.15 ms, plus a 1,100 rps manager top-up that pushed CPU peak to 65.2 percent and triggered scale 1 to 2; setting restored afterward.
-- Gateway self-heal (T-051): delete the only gateway worker at 50 redirects per second; first 503 at 6 seconds, 302 again at 207 seconds (201-second outage), replacement healthy after 168 seconds, 92.73 percent failed requests.
-- Auth (optional teaser): 8 logins per second, one worker at 100 percent CPU, two workers at 68.2 percent, third blocked by quota, about 35.6 percent gateway-to-auth errors at the snapshot.
-- Quota: global CPUS_ALL_REGIONS limit 12 and 8 instances; regional CPUS 32 is not binding. Reduced showcase baseline 7 CPU units and 5 instances; both pools are capped at 2, so gateway 2 + links 2 uses 11 CPU units and 7 instances. A third worker would need 13. Historical full-topology baseline 9 / 6; old configured maxima 25 / 14.
+- Default load (T-049): 1,500 then 2,600 requests per second; 633,509 requests, 0 failed, p95 76.61 ms; gateway and links both scaled 1 to 2; at 2,600 gateway about 61% CPU, links about 19%, ingress 70 to 80%.
+- Capacity ramp (T-050): clean at 2,600 rps; the knee is between 2,600 and 3,000. At 3,300 the average was 3,209 rps with 4.23% errors and 2.06s p95. At 3,600 the average was 3,611 rps with 7.06% errors and 2.04s p95. Both ingress VMs reached about 100% CPU while gateway reached 82 to 94% and links near 32%.
+- Links self-heal (T-047): 50 requests per second; first 503 at 5 seconds; 302 back at 100 seconds (95-second outage); 87.16% failed requests; replacement links worker; self-heal event duration 43s.
+- Gateway self-heal (T-051): 50 requests per second; first 503 at 6 seconds; 302 back at 207 seconds (201-second outage); 92.73% failed requests; replacement healthy after 168s; self-heal event duration 168s.
+- Quota and caps: global CPUS_ALL_REGIONS limit 12 and 8 instances; regional CPUS 32 is not binding. Baseline is 7 CPU units and 5 instances. Both pools are capped at 2, so gateway 2 + links 2 uses 11 CPU units and 7 instances. A third worker would need 13.
+
