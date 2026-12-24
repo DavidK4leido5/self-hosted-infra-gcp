@@ -293,4 +293,3 @@ A four-part walkthrough of the build, the infrastructure decisions, and the test
 - Links self-heal (T-047): 50 requests per second; first 503 at 5 seconds; 302 back at 100 seconds (95-second outage); 87.16% failed requests; replacement links worker; self-heal event duration 43s.
 - Gateway self-heal (T-051): 50 requests per second; first 503 at 6 seconds; 302 back at 207 seconds (201-second outage); 92.73% failed requests; replacement healthy after 168s; self-heal event duration 168s.
 - Quota and caps: global CPUS_ALL_REGIONS limit 12 and 8 instances; regional CPUS 32 is not binding. Baseline is 7 CPU units and 5 instances. Both pools are capped at 2, so gateway 2 + links 2 uses 11 CPU units and 7 instances. A third worker would need 13.
-
