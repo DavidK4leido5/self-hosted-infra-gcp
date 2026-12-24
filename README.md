@@ -477,7 +477,9 @@ It has two sources:
   variable `API_URL` is set and `DATA_SOURCE=api` (or `VITE_DATA_SOURCE=api`).
   The page polls `GET <API_URL>` every two seconds. A static build can also be
   pointed at a snapshot with `?api=https://<anycast-ip>.sslip.io/dashboard/snapshot`,
-  which is useful when the anycast IP changed after a redeploy.
+  which is useful when the anycast IP changed after a redeploy. When `gh` is
+  installed and authenticated, `up.sh` sets `API_URL` to the new anycast host and
+  triggers the Pages rebuild automatically; set `SKIP_DASHBOARD_UPDATE=1` to skip it.
 
 The live page shows the pools present in the snapshot. With auth deployed it
 shows gateway, auth, and links; in the current reduced gateway+links topology

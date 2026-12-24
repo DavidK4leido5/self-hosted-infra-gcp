@@ -356,6 +356,24 @@ done
 (( CTRL2_OK == 1 )) || die "controller readiness check failed after ingress start"
 printf 'controller readiness ok\n'
 
+# The anycast IP is released on down, so a fresh up gets a new host. Refresh the
+# Pages API_URL when gh is available; otherwise the dashboard points at the old host.
+if [ "${SKIP_DASHBOARD_UPDATE:-0}" != "1" ] && command -v gh >/dev/null 2>&1; then
+  PAGES_REPO="$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null || true)"
+  if [ -n "$PAGES_REPO" ] && gh variable set API_URL --repo "$PAGES_REPO" --body "https://${LB_DOMAIN}/dashboard/snapshot" >/dev/null 2>&1; then
+    printf 'Dashboard API_URL set to https://%s/dashboard/snapshot\n' "$LB_DOMAIN"
+    if gh workflow run dashboard-pages.yml --repo "$PAGES_REPO" --ref "$(git -C "$ROOT" symbolic-ref --short -q HEAD || printf main)" >/dev/null 2>&1; then
+      printf 'Dashboard Pages rebuild triggered.\n'
+    else
+      printf 'warning: API_URL updated, but the Pages rebuild could not be triggered; run the dashboard-pages workflow manually.\n' >&2
+    fi
+  else
+    printf 'warning: could not update the GitHub Pages API_URL; set it to https://%s/dashboard/snapshot and rerun dashboard-pages.yml.\n' "$LB_DOMAIN" >&2
+  fi
+else
+  printf 'note: skipped GitHub Pages API_URL update; set it to https://%s/dashboard/snapshot and rerun dashboard-pages.yml.\n' "$LB_DOMAIN" >&2
+fi
+
 printf '\nGCP is up. Public URL: https://%s\n' "$LB_DOMAIN"
 printf 'NLB anycast IP: %s (TCP 80/443 -> %s, %s)\n' "$ANYCAST_IP" "$INGRESS_1_NAME" "$INGRESS_2_NAME"
 printf 'Manager SSH: ssh -i "%s" dev@%s\n' "$SSH_KEY" "$MANAGER_IP"
