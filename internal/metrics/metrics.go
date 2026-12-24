@@ -16,6 +16,9 @@ type Metrics struct {
 	inFlight prometheus.Gauge
 	requests *prometheus.CounterVec
 	duration *prometheus.HistogramVec
+	// Upstream HTTP client metrics, keyed by upstream service.
+	upstreamRequests *prometheus.CounterVec
+	upstreamDuration *prometheus.HistogramVec
 }
 
 // New registers HTTP, Go runtime, and process metrics for service.
@@ -52,14 +55,64 @@ func New(service string) *Metrics {
 			ConstLabels: constLabels,
 			Buckets:     prometheus.DefBuckets,
 		}, []string{"method", "route"}),
+		upstreamRequests: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Namespace:   "shortener",
+			Subsystem:   "upstream",
+			Name:        "http_requests_total",
+			Help:        "Total HTTP requests to upstream services by upstream and status.",
+			ConstLabels: constLabels,
+		}, []string{"upstream", "status"}),
+		upstreamDuration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Namespace:   "shortener",
+			Subsystem:   "upstream",
+			Name:        "http_request_duration_seconds",
+			Help:        "HTTP request duration to upstream services in seconds.",
+			ConstLabels: constLabels,
+			Buckets:     prometheus.DefBuckets,
+		}, []string{"upstream"}),
 	}
-	reg.MustRegister(m.inFlight, m.requests, m.duration)
+	reg.MustRegister(m.inFlight, m.requests, m.duration, m.upstreamRequests, m.upstreamDuration)
 	return m
 }
 
 // Handler returns the /metrics handler.
 func (m *Metrics) Handler() http.Handler {
 	return promhttp.HandlerFor(m.registry, promhttp.HandlerOpts{})
+}
+
+// InstrumentTransport wraps next to record upstream request counts and latency.
+// A successful response is labelled with its status code; a transport error is
+// labelled status="error". The wrapped response and error are returned unchanged.
+func (m *Metrics) InstrumentTransport(upstream string, next http.RoundTripper) http.RoundTripper {
+	if next == nil {
+		next = http.DefaultTransport
+	}
+	return &instrumentedTransport{
+		upstream: upstream,
+		next:     next,
+		requests: m.upstreamRequests,
+		duration: m.upstreamDuration,
+	}
+}
+
+type instrumentedTransport struct {
+	upstream string
+	next     http.RoundTripper
+	requests *prometheus.CounterVec
+	duration *prometheus.HistogramVec
+}
+
+func (t *instrumentedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	start := time.Now()
+	resp, err := t.next.RoundTrip(req)
+	elapsed := time.Since(start).Seconds()
+	if err != nil || resp == nil {
+		t.requests.WithLabelValues(t.upstream, "error").Inc()
+	} else {
+		t.requests.WithLabelValues(t.upstream, strconv.Itoa(resp.StatusCode)).Inc()
+	}
+	t.duration.WithLabelValues(t.upstream).Observe(elapsed)
+	return resp, err
 }
 
 // Middleware records request count, latency, and in-flight requests.

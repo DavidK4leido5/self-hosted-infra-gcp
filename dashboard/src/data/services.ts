@@ -1,4 +1,4 @@
-import type { ServiceName, VmSpecs } from "./types";
+import type { HttpEdgeName, ServiceName, VmSpecs } from "./types";
 
 export const SERVICE_ORDER: readonly ServiceName[] = ["gateway", "auth", "links"];
 
@@ -77,3 +77,33 @@ export const POOL_SERIES_INDEX: Record<ServiceName, number> = {
 export function isServiceName(value: unknown): value is ServiceName {
   return value === "gateway" || value === "auth" || value === "links";
 }
+
+export interface HttpEdgeMeta {
+  edge: HttpEdgeName;
+  label: string;
+  path: string;
+  colorService: ServiceName;
+}
+
+export const HTTP_EDGE_ORDER: readonly HttpEdgeName[] = ["ingress-gateway", "gateway-auth", "gateway-links"];
+
+export const HTTP_EDGE_META: Record<HttpEdgeName, HttpEdgeMeta> = {
+  "ingress-gateway": {
+    edge: "ingress-gateway",
+    label: "Ingress → Gateway",
+    path: "public requests · gateway :8080",
+    colorService: "gateway",
+  },
+  "gateway-auth": {
+    edge: "gateway-auth",
+    label: "Gateway → Auth",
+    path: "local sidecar → auth :8081 · direct VPC",
+    colorService: "auth",
+  },
+  "gateway-links": {
+    edge: "gateway-links",
+    label: "Gateway → Links",
+    path: "local sidecar → links :8082 · direct VPC",
+    colorService: "links",
+  },
+};

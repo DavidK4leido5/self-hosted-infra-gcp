@@ -24,6 +24,12 @@ var errUnauthenticated = errors.New("unauthenticated")
 type Config struct {
 	AuthURL  *url.URL
 	LinksURL *url.URL
+
+	// AuthTransport and LinksTransport optionally override the HTTP transport
+	// used for auth and links upstream requests. Nil uses a clone of
+	// http.DefaultTransport with a 5s ResponseHeaderTimeout.
+	AuthTransport  http.RoundTripper
+	LinksTransport http.RoundTripper
 }
 
 type identity struct {
@@ -40,16 +46,24 @@ type gateway struct {
 
 // NewHandler returns the public gateway routes.
 func NewHandler(cfg Config) http.Handler {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.ResponseHeaderTimeout = 5 * time.Second
+	fallback := http.DefaultTransport.(*http.Transport).Clone()
+	fallback.ResponseHeaderTimeout = 5 * time.Second
+	authTransport := cfg.AuthTransport
+	if authTransport == nil {
+		authTransport = fallback
+	}
+	linksTransport := cfg.LinksTransport
+	if linksTransport == nil {
+		linksTransport = fallback
+	}
 
 	g := &gateway{
 		authURL:    cfg.AuthURL,
-		authClient: &http.Client{Timeout: 2 * time.Second},
+		authClient: &http.Client{Timeout: 2 * time.Second, Transport: authTransport},
 	}
 
-	g.authProxy = newReverseProxy(cfg.AuthURL, transport, nil)
-	g.linksProxy = newReverseProxy(cfg.LinksURL, transport, func(pr *httputil.ProxyRequest) {
+	g.authProxy = newReverseProxy(cfg.AuthURL, authTransport, nil)
+	g.linksProxy = newReverseProxy(cfg.LinksURL, linksTransport, func(pr *httputil.ProxyRequest) {
 		pr.Out.Header.Del("Cookie")
 		pr.Out.Header.Del("Authorization")
 	})

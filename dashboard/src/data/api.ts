@@ -9,12 +9,34 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+function isHttpEdgeSample(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  if (value.edge !== "ingress-gateway" && value.edge !== "gateway-auth" && value.edge !== "gateway-links") return false;
+  return (
+    typeof value.requestsPerSec === "number" &&
+    Number.isFinite(value.requestsPerSec) &&
+    typeof value.p95LatencyMs === "number" &&
+    Number.isFinite(value.p95LatencyMs) &&
+    typeof value.errorRatePercent === "number" &&
+    Number.isFinite(value.errorRatePercent)
+  );
+}
+
 export function isDashboardSnapshot(value: unknown): value is DashboardSnapshot {
   if (!isRecord(value)) return false;
   if (typeof value.timestamp !== "number") return false;
   if (!Array.isArray(value.pools) || !Array.isArray(value.vms) || !Array.isArray(value.history) || !Array.isArray(value.events)) return false;
   if (!Array.isArray(value.logs) || !isRecord(value.metrics)) return false;
   if (!value.pools.every((pool) => isRecord(pool) && typeof pool.service === "string" && typeof pool.maxVms === "number")) return false;
+  if (
+    !value.history.every(
+      (point) =>
+        isRecord(point) &&
+        (point.httpEdges === undefined || (Array.isArray(point.httpEdges) && point.httpEdges.every(isHttpEdgeSample))),
+    )
+  ) {
+    return false;
+  }
   return true;
 }
 

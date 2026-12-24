@@ -68,6 +68,15 @@ export interface PoolHistoryPoint {
   requestsPerSec: number;
 }
 
+export type HttpEdgeName = "ingress-gateway" | "gateway-auth" | "gateway-links";
+
+export interface HttpEdgeSample {
+  edge: HttpEdgeName;
+  requestsPerSec: number;
+  p95LatencyMs: number;
+  errorRatePercent: number;
+}
+
 export interface HistoryPoint {
   timestamp: number;
   requestsPerSec: number;
@@ -76,6 +85,7 @@ export interface HistoryPoint {
   peakPoolCpuPercent: number;
   pools: PoolHistoryPoint[];
   vms: VmSample[];
+  httpEdges?: HttpEdgeSample[];
 }
 
 export interface GlobalMetrics {

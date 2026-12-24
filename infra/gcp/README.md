@@ -68,6 +68,11 @@ and listen directly on 8081 and 8082.
     gateway worker -> local Envoy sidecar 127.0.0.1:10000 -> auth worker :8081
                                                           -> links worker :8082
 
+One exact diagnostics path is routed differently: `GET /dashboard/snapshot`
+from the ingress Envoy goes to the manager's controller on port 8080. It is a
+read-only, CORS-enabled JSON snapshot for the operations dashboard and carries
+no application traffic.
+
 - Only the NLB anycast address is public. Ingress VMs have no external IP and
   accept 80/443 from 0.0.0.0/0, which also admits the NLB TCP health probes.
 - The NLB TCP:80 health check determines which ingress VMs receive new
@@ -91,6 +96,12 @@ and listen directly on 8081 and 8082.
   are unchanged. The envoy job scrapes /stats/prometheus on both ingress admin
   endpoints (rendered with the two ingress private IPs at port 9901). The
   controller itself has no /metrics endpoint, so it is not scraped.
+- Each gateway exports client-side upstream HTTP metrics for its auth and links
+  calls: `shortener_upstream_http_requests_total{service="gateway",upstream,status}`
+  and `shortener_upstream_http_request_duration_seconds_bucket{...}`. The
+  controller's `/dashboard/snapshot` endpoint combines these with controller
+  state and Prometheus history for the dashboard's `httpEdges` (ingress ->
+  gateway, gateway -> auth, gateway -> links).
 
 ## Firewall rules
 
@@ -102,6 +113,8 @@ Terraform creates these ingress rules; everything else is denied:
 - Manager to ingress VMs: TCP 22 (up.sh SSH jump) and TCP 9901 (admin and
   Prometheus scrape).
 - Ingress VMs to manager: TCP 18000 (xDS control plane).
+- Ingress VMs to manager: TCP 8080, for the exact public `/dashboard/snapshot`
+  path only (the ingress Envoy route; the controller endpoint is read-only).
 - Gateway-tagged workers to manager: TCP 18000 (gateway sidecar xDS).
 - Manager to workers: TCP 8080-8082 (Prometheus scrape).
 - Workers to manager: TCP 8080 (bootstrap and artifacts).
@@ -287,9 +300,11 @@ failed ingress VM are not preserved by a passthrough NLB.
   /etc/shortener/controller.env and runs /opt/shortener/bin/controller.
 - ingress/envoy.yaml: public ingress Envoy template with __MANAGER_IP__ and
   __DOMAIN__ placeholders, rendered by up.sh. Its node id is shortener-ingress;
-  it has only an xds_cluster, a gateway EDS cluster, public 443, HTTP-to-HTTPS
-  80, no 10000 listener, and admin on 0.0.0.0:9901. The old single-LB template
-  under lb/ has been removed.
+  it has xds_cluster, a gateway EDS cluster, a static dashboard_api cluster
+  pointing at manager :8080, public 443, HTTP-to-HTTPS 80, no 10000 listener,
+  and admin on 0.0.0.0:9901. The only non-gateway route is the exact read-only
+  `/dashboard/snapshot` path. The old single-LB template under lb/ has been
+  removed.
 - pools.json: worker pool names, ports, sizes, machine types
   (e2-standard-2), and autoscaling policy consumed by the controller. Ingress
   VMs are not in this file.

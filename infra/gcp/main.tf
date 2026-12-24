@@ -148,6 +148,19 @@ resource "google_compute_firewall" "ingress_to_manager_xds" {
   }
 }
 
+resource "google_compute_firewall" "ingress_to_manager_http" {
+  name        = "${local.prefix}-ingress-to-manager-http"
+  network     = google_compute_network.vpc.id
+  direction   = "INGRESS"
+  source_tags = [local.ingress_tag]
+  target_tags = [local.manager_tag]
+
+  allow {
+    protocol = "tcp"
+    ports    = ["8080"]
+  }
+}
+
 resource "google_compute_firewall" "gateway_to_manager_xds" {
   name        = "${local.prefix}-gateway-to-manager-xds"
   network     = google_compute_network.vpc.id

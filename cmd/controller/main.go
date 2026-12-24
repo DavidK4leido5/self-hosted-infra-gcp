@@ -125,18 +125,22 @@ func run() int {
 		logger.Error("listen controller http", "error", err, "address", httpListen)
 		return 1
 	}
-	httpServer := &http.Server{
-		Handler:           controller.Handler(ctrl, artifactsDir),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      120 * time.Second,
-		IdleTimeout:       60 * time.Second,
-	}
 
 	signalCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	runCtx, cancel := context.WithCancel(signalCtx)
 	defer cancel()
+
+	dashboardCollector := controller.NewDashboardCollector(ctrl, cfg, values["ZONE"])
+	go dashboardCollector.Run(runCtx)
+
+	httpServer := &http.Server{
+		Handler:           controller.Handler(ctrl, artifactsDir, dashboardCollector),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      120 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
 
 	go func() {
 		logger.Info("controller listening", "http", listener.Addr().String(), "xds", xdsServer.Addr(), "xdsViews", "shortener-ingress,shortener-gateway-sidecar", "pools", poolNames)

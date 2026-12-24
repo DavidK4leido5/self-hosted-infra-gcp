@@ -15,9 +15,24 @@ export function readMockPreview(): MockPreview | null {
   }
 }
 
+export function readApiOverride(): string | null {
+  try {
+    const raw = new URLSearchParams(window.location.search).get("api")?.trim();
+    if (!raw) return null;
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
 export function createDefaultSource(): DashboardSource {
   const preview = readMockPreview();
   if (preview) return createMockSource({ preview });
+
+  const apiOverride = readApiOverride();
+  if (apiOverride) return createApiSource({ url: apiOverride });
 
   const apiUrl = import.meta.env.VITE_API_URL?.trim() ?? "";
   const dataSource = import.meta.env.VITE_DATA_SOURCE?.trim().toLowerCase() ?? "";

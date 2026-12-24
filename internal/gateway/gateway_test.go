@@ -7,8 +7,16 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
+
+	"shortener/internal/metrics"
 )
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 type fakeAuth struct {
 	mu            sync.Mutex
@@ -27,6 +35,9 @@ func (f *fakeAuth) handler() http.Handler {
 			return
 		}
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+	})
+	mux.HandleFunc("GET /api/auth/me", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"user_id": 42, "email": "admin@example.com"})
 	})
 	return mux
 }
@@ -93,6 +104,13 @@ func (f *fakeLinks) count() int {
 func newTestGateway(t *testing.T, authHandler, linksHandler http.Handler) http.Handler {
 	t.Helper()
 
+	authURL, linksURL := newTestGatewayURLs(t, authHandler, linksHandler)
+	return NewHandler(Config{AuthURL: authURL, LinksURL: linksURL})
+}
+
+func newTestGatewayURLs(t *testing.T, authHandler, linksHandler http.Handler) (*url.URL, *url.URL) {
+	t.Helper()
+
 	authSrv := httptest.NewServer(authHandler)
 	t.Cleanup(authSrv.Close)
 	linksSrv := httptest.NewServer(linksHandler)
@@ -107,7 +125,7 @@ func newTestGateway(t *testing.T, authHandler, linksHandler http.Handler) http.H
 		t.Fatalf("parse links URL: %v", err)
 	}
 
-	return NewHandler(Config{AuthURL: authURL, LinksURL: linksURL})
+	return authURL, linksURL
 }
 
 func TestHealthz(t *testing.T) {
@@ -250,5 +268,110 @@ func TestAuthUnavailableFailsClosed(t *testing.T) {
 	}
 	if links.count() != 0 {
 		t.Fatalf("links called while auth validation was failing")
+	}
+}
+
+func TestHandlerUsesConfiguredTransports(t *testing.T) {
+	auth := &fakeAuth{}
+	links := &fakeLinks{}
+	authURL, linksURL := newTestGatewayURLs(t, auth.handler(), links.handler())
+
+	var authCalls, linksCalls atomic.Int32
+	authTransport := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		authCalls.Add(1)
+		return http.DefaultTransport.RoundTrip(r)
+	})
+	linksTransport := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		linksCalls.Add(1)
+		return http.DefaultTransport.RoundTrip(r)
+	})
+	h := NewHandler(Config{
+		AuthURL:        authURL,
+		LinksURL:       linksURL,
+		AuthTransport:  authTransport,
+		LinksTransport: linksTransport,
+	})
+
+	req := httptest.NewRequest(http.MethodPost, "/api/links", strings.NewReader(`{"url":"https://example.com/"}`))
+	req.Header.Set("Cookie", "session=good-token")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("protected request status = %d, want %d; body = %s", rec.Code, http.StatusCreated, rec.Body.String())
+	}
+	if got := authCalls.Load(); got != 1 {
+		t.Fatalf("auth transport calls after validateSession = %d, want 1", got)
+	}
+	if got := linksCalls.Load(); got != 1 {
+		t.Fatalf("links transport calls after links proxy = %d, want 1", got)
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/auth/me", nil)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("auth proxy status = %d, want %d; body = %s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	if got := authCalls.Load(); got != 2 {
+		t.Fatalf("auth transport calls after auth proxy = %d, want 2", got)
+	}
+	if got := linksCalls.Load(); got != 1 {
+		t.Fatalf("links transport calls after auth proxy = %d, want 1", got)
+	}
+}
+
+func TestGatewayUpstreamMetrics(t *testing.T) {
+	auth := &fakeAuth{}
+	links := &fakeLinks{}
+	authURL, linksURL := newTestGatewayURLs(t, auth.handler(), links.handler())
+
+	m := metrics.New("gateway")
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.ResponseHeaderTimeout = 5 * time.Second
+	h := NewHandler(Config{
+		AuthURL:        authURL,
+		LinksURL:       linksURL,
+		AuthTransport:  m.InstrumentTransport("auth", transport),
+		LinksTransport: m.InstrumentTransport("links", transport),
+	})
+
+	// validateSession calls auth, then the links proxy calls links.
+	req := httptest.NewRequest(http.MethodPost, "/api/links", strings.NewReader(`{"url":"https://example.com/"}`))
+	req.Header.Set("Cookie", "session=good-token")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("protected request status = %d, want %d; body = %s", rec.Code, http.StatusCreated, rec.Body.String())
+	}
+
+	// The auth reverse proxy also goes through the auth transport.
+	req = httptest.NewRequest(http.MethodGet, "/api/auth/me", nil)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("auth proxy status = %d, want %d; body = %s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+
+	// Public redirect uses the links transport.
+	req = httptest.NewRequest(http.MethodGet, "/abc12345", nil)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusFound {
+		t.Fatalf("redirect status = %d, want %d; body = %s", rec.Code, http.StatusFound, rec.Body.String())
+	}
+
+	scrape := httptest.NewRecorder()
+	m.Handler().ServeHTTP(scrape, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := scrape.Body.String()
+	for _, want := range []string{
+		`shortener_upstream_http_requests_total{service="gateway",status="200",upstream="auth"} 2`,
+		`shortener_upstream_http_requests_total{service="gateway",status="201",upstream="links"} 1`,
+		`shortener_upstream_http_requests_total{service="gateway",status="302",upstream="links"} 1`,
+		`shortener_upstream_http_request_duration_seconds_count{service="gateway",upstream="auth"} 2`,
+		`shortener_upstream_http_request_duration_seconds_count{service="gateway",upstream="links"} 2`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("metrics output does not contain %q\n%s", want, body)
+		}
 	}
 }

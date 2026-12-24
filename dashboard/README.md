@@ -6,7 +6,8 @@ load test scripts live in this folder.
 
 The default data source is a scripted three-minute mock story, clearly labelled
 **Mock data** in the top bar. The app can also poll a JSON snapshot endpoint
-through the same seams when one is available.
+through the same seams when one is available, including an `?api=` query
+override for pointing the static build at the current live endpoint.
 
 The story describes the agreed anycast architecture:
 
@@ -96,6 +97,16 @@ The desktop layout is meant for a 1440px-wide projector or monitor.
   event actions are Scale up, Scale down, and Self-heal. Selecting an event
   draws a vertical marker on every chart; selecting it again clears it.
   Selecting a worker replaces the pool CPU series with that worker's CPU line.
+- **Inter-service HTTP**: a full-width panel between Scaling and Metrics with
+  three current edge cards and two line charts. The edges are Ingress → Gateway,
+  Gateway → Auth, and Gateway → Links. Each card shows the current
+  requests/sec, p95 latency, and error rate from the latest history sample,
+  coloured by the destination pool and labelled with its route. The charts show
+  requests/sec and p95 latency by edge over the selected window, with explicit
+  units, a shared crosshair, and selected-event markers. The panel reads
+  `history[].httpEdges`; if a snapshot omits that optional field it shows an
+  empty state instead of inventing values. Worker selection does not filter
+  this edge-level panel.
 - **Metrics**: CPU, memory, network, and latency as a 2 by 2 chart grid. By
   default the coloured lines are pool averages of healthy workers; the dashed
   line is the average across all healthy workers. Selecting a worker shows only
@@ -132,8 +143,11 @@ The desktop layout is meant for a 1440px-wide projector or monitor.
   **Filtering** chip in the service pools or metrics area, or choose **All
   workers** in the Live logs dropdown. If the worker disappears from the
   snapshot, the selection clears automatically.
-- Changing the time range clears a selected event. An event selection is also
-  cleared when that event leaves the active window.
+- Selecting an event marks the scaling, metrics, and inter-service HTTP time
+  charts. Changing the time range clears a selected event; an event selection is
+  also cleared when that event leaves the active window.
+- Worker selection filters the CPU scaling chart, the metrics grid, and the log
+  table. It does not filter the edge-level inter-service HTTP panel.
 - The global **Pause** in the top bar freezes the snapshot shown by the whole
   dashboard. **Pause logs** is a separate capture pause for the log list only.
 
@@ -194,6 +208,21 @@ by each pool's healthy worker count: gateway sees all public requests, links
 sees the redirect share (0.86), and auth sees the session share (0.30). Errors
 and p95 latency spike briefly while links-02 is replaced.
 
+Every mock history point also carries `httpEdges` for the inter-service HTTP
+panel:
+
+- `ingress-gateway`: all public requests per second forwarded by ingress to
+  gateway; its p95 mirrors the end-to-end request p95 and its error rate includes
+  the gateway 5xx effect of the links incident.
+- `gateway-auth`: the auth traffic share (0.30 of public RPS), an auth-side p95,
+  and a low background error rate with no self-heal spike.
+- `gateway-links`: the links traffic share (0.86 of public RPS), a links-side
+  p95, and the largest error-rate spike while links-02 is being replaced.
+
+These mock edge values are scripted for the demo. The live controller derives
+the real series from gateway service HTTP metrics and gateway upstream metrics,
+as described in the snapshot contract below.
+
 The mock log stream follows the topology:
 
 - Startup records the managed anycast frontend, the ingress pair starting with
@@ -221,7 +250,7 @@ application log source.
 ### State previews
 
 Append one of these query parameters while the mock source is active. They
-always use the mock source, even if an API URL is configured.
+always use the mock source, even if `?api=` or an API URL is configured.
 
 | URL | Result |
 | --- | --- |
@@ -245,15 +274,40 @@ are build-time values.
 | `VITE_API_URL` | Full URL polled for dashboard snapshots |
 | `VITE_BASE_PATH` | Public base path for built assets; defaults to `/` and is set by the Pages workflow |
 
-A `?state=` preview takes precedence over these settings.
+A `?state=` preview takes precedence over these settings and over `?api=`.
+
+### Live snapshot override
+
+`createDefaultSource()` also reads `?api=<absolute http/https URL>` from the
+query string. When present and no `?state=` preview is active, the app uses that
+URL as the live API source and ignores `VITE_DATA_SOURCE` / `VITE_API_URL` for
+that load. This lets the static GitHub Pages bundle point at the current live
+snapshot without a rebuild:
+
+    https://<owner>.github.io/<repo>/?api=https%3A%2F%2F<anycast-domain>%2Fdashboard%2Fsnapshot
+
+Only absolute `http:` or `https:` URLs are accepted. Relative, malformed, or
+other-scheme values are ignored and fall through to the env configuration and
+then the mock. URL-encode the endpoint if it contains query characters. Precedence
+is: `?state=` preview, then valid `?api=`, then `VITE_DATA_SOURCE` /
+`VITE_API_URL`, then mock.
+
+The controller serves the read-only live snapshot at `GET /dashboard/snapshot`.
+The ingress Envoy pair exposes exactly that path to the manager's :8080 API
+through its `dashboard_api` cluster. It is the only non-gateway path on the
+public ingress and is dashboard telemetry, not application traffic. The
+endpoint returns `Access-Control-Allow-Origin: *`, `Cache-Control: no-store`,
+and JSON, so the Pages origin can poll it. In a normal deployment the URL uses
+the anycast HTTPS domain. The live API emits the `httpEdges` series described
+below in every history point.
 
 ## Snapshot API contract
 
-The API seam is `src/data/api.ts`. The app polls `GET <VITE_API_URL>` every 2
-seconds with `cache: "no-store"` and an 8 second abort timeout. The endpoint
-must return JSON with CORS enabled and a full `DashboardSnapshot`; the
-TypeScript interfaces in `src/data/types.ts` are the source of truth. At a
-minimum:
+The API seam is `src/data/api.ts`. The app polls the selected URL
+(`?api=`, or `VITE_API_URL`) every 2 seconds with `cache: "no-store"` and an
+8 second abort timeout. The endpoint must return JSON with CORS enabled and a
+full `DashboardSnapshot`; the TypeScript interfaces in `src/data/types.ts` are
+the source of truth. At a minimum:
 
     {
       "timestamp": 1766400000000,
@@ -290,6 +344,11 @@ minimum:
           ],
           "vms": [
             { "vmId": "gateway-01", "name": "gateway-01", "service": "gateway", "slot": 0, "cpuPercent": 57.9, "memoryPercent": 52.1, "networkMbps": 3.2, "latencyMs": 36.4 }
+          ],
+          "httpEdges": [
+            { "edge": "ingress-gateway", "requestsPerSec": 180, "p95LatencyMs": 53, "errorRatePercent": 0.18 },
+            { "edge": "gateway-auth", "requestsPerSec": 54, "p95LatencyMs": 41, "errorRatePercent": 0.05 },
+            { "edge": "gateway-links", "requestsPerSec": 154.8, "p95LatencyMs": 47, "errorRatePercent": 0.14 }
           ]
         }
       ],
@@ -324,7 +383,29 @@ field lists are documented in the interfaces. `metrics` must include all eight
 fields shown above. Each `history` point also needs `pools` (one entry per
 service with `runningVms`, `healthyVms`, `desiredVms`, `requestsPerSec`, and
 the four metric averages) and `vms` (a sample per healthy worker with `vmId`,
-`name`, `service`, `slot`, and the four metrics). Events need `id`,
+`name`, `service`, `slot`, and the four metrics).
+
+Each `history` point may also carry `httpEdges`, an array of inter-service HTTP
+samples with the exact shape shown above: `edge` is one of
+`ingress-gateway`, `gateway-auth`, or `gateway-links`; `requestsPerSec` is
+requests per second; `p95LatencyMs` is milliseconds; `errorRatePercent` is a
+percentage. The live API emits all three edges, in that order, in every history
+point. Edge semantics come from the gateway's observed HTTP metrics:
+
+- `ingress-gateway`: gateway service HTTP metrics (requests reaching gateway
+  from ingress).
+- `gateway-auth`: gateway upstream calls to auth, observed by gateway sidecars.
+- `gateway-links`: gateway upstream calls to links, observed by gateway sidecars.
+
+The field is optional for backward compatibility: a snapshot without
+`httpEdges` is accepted and the Inter-service HTTP panel shows an empty state.
+When present, every entry must have a known edge and finite numeric
+`requestsPerSec`, `p95LatencyMs`, and `errorRatePercent`. The panel uses the
+latest available sample per edge for current values and the selected time
+window for its two charts; samples missing for an edge simply leave that edge
+out of the charts.
+
+Events need `id`,
 `timestamp`, `service`, `action`, `reason`, and `durationSec`; scale events
 may also include `vmName`, `fromVms`, and `toVms`; self-heal events include
 `vmName` and `replacement`. Logs need `id`, `timestamp`, `vmId` (nullable),
@@ -347,7 +428,9 @@ The old `scaling` object, single-fleet history fields (`runningVms`,
 `targetVms`, fleet averages), `replace` action, cache node, and single
 Envoy-LB design are gone. The snapshot guard in `src/data/api.ts` requires
 `pools`, `vms`, `history`, `events`, `logs`, and `metrics`, and checks that
-every pool has a service and maximum.
+every pool has a service and maximum. It also validates `httpEdges` when
+present (array of known edges with finite numeric metrics) and accepts history
+points where the field is absent.
 
 The UI keeps a rolling window of at most five minutes for charts. Keep the
 `history` array ordered oldest to newest and include a sample for each worker
@@ -388,8 +471,10 @@ One-time repository setup:
 The workflow sets `VITE_BASE_PATH` to /<repository-name>/ so assets resolve under
 the project Pages URL. The deployed site is
 `https://<owner>.github.io/<repository-name>/`. Add `?state=stale` or another
-preview parameter to that URL to check the degraded states. No secrets or
-backend deployment are required.
+preview parameter to that URL to check the degraded states, or add
+`?api=https%3A%2F%2F<anycast-domain>%2Fdashboard%2Fsnapshot` to point the static
+site at the live snapshot without rebuilding. No secrets or backend deployment
+are required.
 
 ## Project map
 
@@ -399,7 +484,8 @@ backend deployment are required.
 - `src/charts/`: modular ECharts registration, shared options, tooltip and
   mark-line helpers.
 - `src/components/`: top bar, status band, service pools, architecture,
-  scaling, metrics, live logs, log row, worker drawer, and state views.
+  scaling, inter-service HTTP, metrics, live logs, log row, worker drawer, and
+  state views.
 - `src/theme.ts`, `src/stateMeta.tsx`, `src/index.css`: colour tokens, state and
   service metadata, Tailwind import, component styling, responsive rules, and
   reduced motion handling.
@@ -416,9 +502,11 @@ backend deployment are required.
 - The drawer announces itself as a modal dialog, traps Tab, closes with Escape,
   and restores the previously focused control.
 - Charts expose an accessible name and summary through `role="img"`. The
-  architecture diagram is an illustrative topology; the same facts (managed NLB,
-  fixed ingress pair, gateway sidecars, direct auth/links path, manager xDS and
-  scrape scopes, Neon) are in the surrounding labels, notes, and this README.
+  inter-service HTTP panel names every edge and unit in its card labels, chart
+  titles, and chart names; edge colours are paired with text. The architecture
+  diagram is an illustrative topology; the same facts (managed NLB, fixed
+  ingress pair, gateway sidecars, direct auth/links path, manager xDS and scrape
+  scopes, Neon) are in the surrounding labels, notes, and this README.
 - With `prefers-reduced-motion: reduce`, slot, link, edge, pool meter, and
   progress animations are disabled. ECharts is always constructed with
   `animation: false`.

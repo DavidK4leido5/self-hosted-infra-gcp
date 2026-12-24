@@ -11,6 +11,7 @@ import { ServicePools } from "./components/ServicePools";
 import { ArchitecturePanel } from "./components/ArchitecturePanel";
 import { ScalingPanel } from "./components/ScalingPanel";
 import { MetricsPanel } from "./components/MetricsPanel";
+import { ServiceHttpPanel } from "./components/ServiceHttpPanel";
 import { LiveLogs } from "./components/LiveLogs";
 import { VmDrawer } from "./components/VmDrawer";
 import { ConnectionBanner, ConnectionFallback, LoadingDashboard } from "./components/States";
@@ -182,6 +183,9 @@ export default function App() {
               onSelectEvent={setSelectedEventId}
               selectedVmId={selectedVmId}
             />
+          </div>
+          <div className="row-http">
+            <ServiceHttpPanel ctx={chartCtx} points={windowData.points} />
           </div>
           <div className="main-grid row-two">
             <MetricsPanel

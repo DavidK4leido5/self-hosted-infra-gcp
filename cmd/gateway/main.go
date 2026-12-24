@@ -37,7 +37,14 @@ func main() {
 	}
 
 	m := metrics.New("gateway")
-	app := gateway.NewHandler(gateway.Config{AuthURL: authURL, LinksURL: linksURL})
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.ResponseHeaderTimeout = 5 * time.Second
+	app := gateway.NewHandler(gateway.Config{
+		AuthURL:        authURL,
+		LinksURL:       linksURL,
+		AuthTransport:  m.InstrumentTransport("auth", transport),
+		LinksTransport: m.InstrumentTransport("links", transport),
+	})
 	gate := &lifecycle.Gate{}
 	sidecarURL := os.Getenv("SIDECAR_ADMIN_URL")
 	if sidecarURL != "" {

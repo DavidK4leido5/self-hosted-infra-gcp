@@ -18,6 +18,7 @@ import type {
   DashboardSourceListener,
   GlobalMetrics,
   HistoryPoint,
+  HttpEdgeSample,
   LogEntry,
   LogLevel,
   PoolHistoryPoint,
@@ -818,6 +819,30 @@ export class MockStory {
       avgNetworkMbps: roundTo(avgNetwork, 2),
     };
 
+    const authLatency = poolHistory.find((pool) => pool.service === "auth")?.latencyMs ?? 0;
+    const linksLatency = poolHistory.find((pool) => pool.service === "links")?.latencyMs ?? 0;
+    const linksBaseError = 0.08 + 0.03 * Math.sin(step / 5) + 0.02 * Math.sin(step * 0.37);
+    const httpEdges: HttpEdgeSample[] = [
+      {
+        edge: "ingress-gateway",
+        requestsPerSec: roundTo(rps, 1),
+        p95LatencyMs: samples.length > 0 ? Math.round(p95) : 0,
+        errorRatePercent: roundTo(clamp(0.06 + 0.025 * Math.sin(step / 5) + 0.015 * Math.sin(step * 0.31) + 2.0 * incidentDecay, 0, 100), 2),
+      },
+      {
+        edge: "gateway-auth",
+        requestsPerSec: roundTo(rps * LOAD.auth.share, 1),
+        p95LatencyMs: samples.length > 0 ? Math.round(clamp(authLatency * 1.24 + 8 + 1.2 * Math.sin(step * 0.31), 0, 500)) : 0,
+        errorRatePercent: roundTo(clamp(0.05 + 0.025 * Math.sin(step / 6) + 0.015 * Math.sin(step * 0.29), 0, 100), 2),
+      },
+      {
+        edge: "gateway-links",
+        requestsPerSec: roundTo(rps * LOAD.links.share, 1),
+        p95LatencyMs: samples.length > 0 ? Math.round(clamp(linksLatency * 1.3 + 9 + 100 * incidentDecay, 0, 500)) : 0,
+        errorRatePercent: roundTo(clamp(linksBaseError + 3.2 * incidentDecay, 0, 100), 2),
+      },
+    ];
+
     const historyPoint: HistoryPoint = {
       timestamp: this.now,
       requestsPerSec: metrics.requestsPerSec,
@@ -826,6 +851,7 @@ export class MockStory {
       peakPoolCpuPercent: metrics.peakPoolCpuPercent,
       pools: poolHistory,
       vms: samples,
+      httpEdges,
     };
     this.history.push(historyPoint);
     if (this.history.length > MAX_HISTORY) this.history.splice(0, this.history.length - MAX_HISTORY);

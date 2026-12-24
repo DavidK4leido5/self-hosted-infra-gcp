@@ -9,9 +9,21 @@ import (
 )
 
 // Handler serves bootstrap scripts, service binaries, Prometheus HTTP service
-// discovery, readiness, and the operator status snapshot. Manager firewall
-// rules restrict these endpoints to the LB and worker network tags.
-func Handler(c *Controller, artifactsDir string) http.Handler {
+// discovery, readiness, the operator status snapshot, and the live dashboard
+// snapshot. Manager firewall rules restrict these endpoints to the LB and
+// worker network tags. The dashboard collector is optional so existing callers
+// keep working; without one the handler serves a cold snapshot.
+func Handler(c *Controller, artifactsDir string, dashboards ...*DashboardCollector) http.Handler {
+	var dashboard *DashboardCollector
+	for _, candidate := range dashboards {
+		if candidate != nil {
+			dashboard = candidate
+			break
+		}
+	}
+	if dashboard == nil {
+		dashboard = NewDashboardCollector(c, c.Config(), "")
+	}
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -72,6 +84,29 @@ func Handler(c *Controller, artifactsDir string) http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		_ = json.NewEncoder(w).Encode(groups)
+	})
+
+	mux.HandleFunc("/dashboard/snapshot", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Cache-Control", "no-store")
+		switch r.Method {
+		case http.MethodOptions:
+			w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Accept, Content-Type")
+			w.WriteHeader(http.StatusNoContent)
+			return
+		case http.MethodGet, http.MethodHead:
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			if r.Method == http.MethodGet {
+				_, _ = w.Write(dashboard.snapshotJSONBytes())
+			}
+			return
+		default:
+			w.Header().Set("Allow", "GET, OPTIONS")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
 	})
 
 	mux.HandleFunc("/bootstrap/", func(w http.ResponseWriter, r *http.Request) {

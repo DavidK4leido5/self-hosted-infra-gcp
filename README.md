@@ -56,9 +56,11 @@ manager creates and deletes the gateway, auth, and links worker VMs.
   and `asia-southeast1-c`, private only, running Envoy from Docker with host
   networking. Envoy terminates TLS with a Let's Encrypt certificate for
   `<anycast-ip>.sslip.io`, redirects HTTP to HTTPS, returns 404 for `/metrics`,
-  and sends public traffic only to the gateway pool. Admin is on port 9901,
-  reachable only from the manager. The ingress pool is fixed Terraform
-  infrastructure; the controller does not autoscale it.
+  and sends public application traffic only to the gateway pool. The one
+  exception is the exact path `/dashboard/snapshot`, a read-only live metrics
+  snapshot routed to the manager for the operations dashboard. Admin is on
+  port 9901, reachable only from the manager. The ingress pool is fixed
+  Terraform infrastructure; the controller does not autoscale it.
 - **Anycast frontend**: a GCP regional external passthrough Network Load
   Balancer with one regional external IP, two TCP forwarding rules (80 and 443),
   and a TCP:80 health check on the ingress VMs. It is a layer 4, non-proxying
@@ -79,8 +81,9 @@ manager creates and deletes the gateway, auth, and links worker VMs.
   manager's metadata token; no service-account JSON keys are stored.
 - **Firewalls**: ingress VMs accept public TCP 80/443 only through the NLB (the
   VMs have no external IPs); manager xDS 18000 accepts ingress Envoy and gateway
-  sidecars; manager 8080 accepts workers for bootstrap and artifacts; workers
-  8080-8082 accept only the ingress pool, gateway, or manager as appropriate.
+  sidecars; manager 8080 accepts workers for bootstrap and artifacts plus the
+  ingress pool for the read-only `/dashboard/snapshot` path; workers 8080-8082
+  accept only the ingress pool, gateway, or manager as appropriate.
   Ingress Envoy admin 9901 is reachable only from the manager.
   SSH to the manager is allowed from the current admin IP; ingress VMs accept
   SSH only from the manager and are reached through a ProxyJump. Worker ports
@@ -183,14 +186,30 @@ Alertmanager, and ingress Envoy admin.
 - **Gateway Envoy sidecars**: one per gateway VM. Local load balancing to auth
   and links only, over private worker ports.
 
-Known limits: one manager VM is a single point of failure for the control plane
-and observability; the ingress pool is fixed at two VMs with no controller
-autoscaling; certificate renewal is manual; worker pools at `min=1` have a
-one-VM outage gap during self-heal; there are no rolling worker updates; the
-NLB is regional and has no WAF/Cloud Armor attachment; and the anycast IP and
-certificate change after every `down.sh`/`up.sh`. A production step would use
-a controller-managed ingress pool or managed instance group, automatic
-certificate renewal, and a leader-elected controller.
+## Deferred improvements
+
+The current test cycle deliberately keeps the architecture as built. Known
+limits and deferred improvements:
+
+- **Ingress pool autoscaling.** The ingress pool is fixed at two `e2-medium`
+  VMs; it is not part of the worker autoscaler. A later step can add a
+  controller-managed ingress pool or a managed instance group behind the NLB.
+- **Manager HA and rolling updates.** One manager VM runs the control plane and
+  observability, and worker updates are create-and-delete rather than rolling.
+- **Certificate renewal.** Let's Encrypt issuance is automated during `up.sh`
+  but renewal is manual. A production step would use DNS-01 or a managed
+  certificate. The anycast IP and certificate also change after every
+  `down.sh`/`up.sh`.
+- **Regional anycast.** The NLB is regional, has no WAF/Cloud Armor attachment,
+  and does not do global failover. A global design would use a global external
+  Application Load Balancer.
+- **HTTP versus gRPC comparison.** Service calls remain HTTP/1.1 JSON. The
+  planned latency comparison with gRPC is still a future test.
+- **Worker minimum.** Pools at `min=1` have a one-VM outage gap during
+  self-heal; raising `min` would trade cost for availability.
+
+A production step would use a controller-managed ingress pool or managed
+instance group, automatic certificate renewal, and a leader-elected controller.
 
 ## Local development stack
 
@@ -266,6 +285,21 @@ notifications to the local webhook sink.
 On GCP, Prometheus targets are dynamic: the controller's HTTP service discovery
 returns the current VMs for each pool, and Prometheus refreshes every 5 seconds.
 The Envoy stats job scrapes both ingress Envoy admin listeners (manager-only on GCP).
+Each gateway also exports client-side upstream HTTP metrics for its auth and links
+calls: `shortener_upstream_http_requests_total{upstream,status}` and
+`shortener_upstream_http_request_duration_seconds{upstream}`. These are the
+source for the dashboard's inter-service HTTP graph; `service="gateway"` is a
+constant label on them.
+
+The live operations dashboard reads a read-only, CORS-enabled snapshot at
+`GET https://<anycast-ip>.sslip.io/dashboard/snapshot`. The ingress Envoy routes
+only that exact path to the manager's controller (port 8080); normal application
+traffic still routes only to the gateway pool. The snapshot joins controller
+state with Prometheus history (CPU, pool worker counts, request rate, p95 latency,
+error rate) and adds one `httpEdges` sample per history point for three hops:
+`ingress-gateway` (gateway server HTTP metrics), `gateway-auth` and
+`gateway-links` (the gateway's upstream HTTP metrics). The API is read-only and
+contains no credentials or database DSNs.
 
 Reload Prometheus after editing rules:
 
@@ -293,15 +327,27 @@ warm the redirect path first.
 
 ## Fleet dashboard
 
-`dashboard/` is a frontend-only control room for presenting the architecture
-and autoscaling story. The deployed build is at
-https://davidk4leido5.github.io/self-hosted-infra-gcp/. It shows the managed
-anycast NLB, the fixed two-VM Envoy ingress pool, the gateway pool with local
-sidecars, the auth and links pools, the manager, and Neon; tracks host CPU
-against the 60% target; and replays scale-up, scale-down, and self-heal events
-with logs and metrics. It runs on a scripted three-minute mock by default, labelled
-**Mock data**, and can also poll a snapshot API. It has no backend component and
-is deployed to GitHub Pages by `.github/workflows/dashboard-pages.yml`.
+`dashboard/` is the control room for the architecture and autoscaling story.
+The deployed build is at https://davidk4leido5.github.io/self-hosted-infra-gcp/.
+It has two sources:
+
+- **Mock data** is the default when no API URL is configured. It replays a
+  scripted three-minute anycast pool story with scale-up, scale-down, and
+  self-heal events, including the inter-service HTTP graph.
+- **Live snapshot API** is used when `VITE_API_URL` / the repository Actions
+  variable `API_URL` is set and `DATA_SOURCE=api` (or `VITE_DATA_SOURCE=api`).
+  The page polls `GET <API_URL>` every two seconds. A static build can also be
+  pointed at a snapshot with `?api=https://<anycast-ip>.sslip.io/dashboard/snapshot`,
+  which is useful when the anycast IP changed after a redeploy.
+
+The live page shows the gateway, auth, and links pools; host CPU against the 60%
+target; worker counts; self-heal and scaling events; live logs; and graphs for
+inter-service HTTP request rate and p95 latency across `ingress -> gateway`,
+`gateway -> auth`, and `gateway -> links`, with current error rates. The snapshot
+is read-only and unauthenticated. The fleet snapshot describes the worker fleet;
+the managed NLB, fixed ingress pair, and manager are fixed UI topology. The
+GitHub Pages workflow builds the site from `dashboard/` and is triggered by
+`dashboard/**` changes or `workflow_dispatch`.
 
     cd dashboard
     npm install

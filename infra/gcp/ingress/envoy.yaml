@@ -1,7 +1,9 @@
 # Self-hosted Shortener ingress Envoy (one of two identical ingress VMs).
 # up.sh renders __DOMAIN__ and __MANAGER_IP__ before starting Envoy.
-# This Envoy only serves public HTTPS/HTTP and load-balances the gateway pool;
+# This Envoy serves public HTTPS/HTTP and load-balances the gateway pool;
 # gateway workers call auth and links directly through their local sidecar.
+# The single read-only /dashboard/snapshot path goes to the manager for the
+# live operations dashboard; it is not application traffic.
 # The regional external passthrough NLB preserves packet ports, so Envoy binds
 # all interfaces (Docker --network host) and the host firewall allows 80/443.
 node:
@@ -48,6 +50,11 @@ static_resources:
                     - name: public
                       domains: ["*"]
                       routes:
+                        - match:
+                            path: "/dashboard/snapshot"
+                          route:
+                            cluster: dashboard_api
+                            timeout: 10s
                         - match:
                             path: "/metrics"
                           direct_response:
@@ -129,6 +136,22 @@ static_resources:
                     socket_address:
                       address: __MANAGER_IP__
                       port_value: 18000
+
+    # Read-only live snapshot for the operations dashboard. The controller
+    # serves GET /dashboard/snapshot with CORS enabled.
+    - name: dashboard_api
+      type: STATIC
+      lb_policy: ROUND_ROBIN
+      connect_timeout: 0.25s
+      load_assignment:
+        cluster_name: dashboard_api
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address:
+                      address: __MANAGER_IP__
+                      port_value: 8080
 
     - name: gateway
       type: EDS
