@@ -25,6 +25,15 @@ The story describes the agreed anycast architecture:
 - The ingress pair and manager are fixed infrastructure and are not counted in
   the 11-worker fleet total.
 
+## Optional auth (reduced topology)
+
+The dashboard supports both topologies. The current reduced showcase snapshot
+contains only gateway and links, so at baseline it shows 2 of 8 workers and
+omits the auth pool lane, cards, legends, charts, and the `Gateway -> Auth`
+edge; the architecture diagram drops to 7 nodes. Snapshots containing all three
+pools keep the full 3-pool view (gateway, auth, and links; 2 of 11 at baseline),
+and the built-in mock story remains the full three-pool story.
+
 Stack: React 19, TypeScript, Vite, Tailwind CSS v4, ECharts, React Flow,
 TanStack Virtual, IBM Plex Sans and Mono via Fontsource, and lucide icons.
 
@@ -49,15 +58,17 @@ The desktop layout is meant for a 1440px-wide projector or monitor.
 - **Top bar**: source label, connection state, time range, pause, theme, and
   presentation mode. The source chip reads **Mock data** while the mock is in
   use. The range buttons set a 1, 3, or 5 minute window.
-- **Status band**: running worker VMs out of the combined worker maximum (11),
+- **Status band**: running worker VMs out of the combined worker maximum (11,
+  or 8 when auth is absent),
   the current system phase (Healthy, Scaling, Self-healing, Critical, Empty),
   the policy note (target 60% CPU, scale-in below 30%, e2-standard-2 workers,
   plus 3 fixed infrastructure VMs), a plain-language summary, and four headline
   metrics with 60-second sparklines: requests per second, peak pool CPU, p95
   latency, and error rate. Worker VMs exclude the fixed ingress pair and
   manager.
-- **Service pools**: one lane per service. Gateway is 1 to 4 workers, auth is 1
-  to 3, links is 1 to 4. Every worker is an e2-standard-2 VM (2 vCPU, 8 GB,
+- **Service pools**: one lane per service present in the snapshot. In the full
+  topology gateway is 1 to 4 workers, auth is 1 to 3, and links is 1 to 4; the
+  reduced topology shows gateway and links only. Every worker is an e2-standard-2 VM (2 vCPU, 8 GB,
   20 GB disk) and runs one service. Each lane shows running workers out of its
   max, desired count, the pool CPU average across healthy workers against the
   60% target, plus 30% scale-in and 60% target ticks on the meter. Pool phase is

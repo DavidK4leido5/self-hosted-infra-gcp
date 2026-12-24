@@ -5,9 +5,17 @@ managed regional external passthrough Network Load Balancer owns the anycast
 public IP. Behind it, a self-hosted Envoy ingress pool terminates TLS and routes
 to gateway VMs. Each gateway VM has a local Envoy sidecar that load-balances
 auth and links directly over the VPC, so internal calls never re-enter the
-ingress layer. A custom controller autoscales the gateway, auth, and links pools
+ingress layer. A custom controller autoscales the configured worker pools
 on host CPU at 60%, replaces unhealthy VMs, and pushes separate endpoint views
 over xDS. There is no GCP Application Load Balancer and no Kubernetes.
+
+> **Current showcase topology (gateway + links only).** The live GCP stack is
+> reduced to gateway and links; auth is deliberately not deployed. `up.sh`
+> deploys 5 VMs: the manager, two ingress Envoys (kept for HA and capacity),
+> one gateway, and one links worker. Auth source code and binaries remain, but
+> the auth pool is not listed in `infra/gcp/pools.json`. Restoring auth means
+> adding the auth pool entry back to `infra/gcp/pools.json`. The descriptions
+> below cover the full three-pool architecture unless marked otherwise.
 
 ## GCP architecture
 
@@ -39,8 +47,10 @@ manager creates and deletes the gateway, auth, and links worker VMs.
 
     workers (private) -- Cloud NAT --> Neon PostgreSQL (external)
 
-- **gateway, auth, links pools**: each service has its own pool. Every worker
-  VM runs one service binary under systemd, has no public IP, is labelled
+  - **gateway, auth, links pools**: each service has its own pool (the current
+    reduced topology configures gateway and links only; auth code remains).
+    Every worker VM runs one service binary under systemd, has no public IP, is
+    labelled
   `shortener-managed=true` and `shortener-pool=<pool>`, and is tagged
   `shortener-worker` plus `shortener-<pool>`. Workers default to
   `e2-standard-2` with a 20GB standard disk.
@@ -91,10 +101,12 @@ manager creates and deletes the gateway, auth, and links worker VMs.
 - **Neon PostgreSQL** stays external and persists across deployments.
 
 Pool sizes, ports, machine types, and policy live in
-[`infra/gcp/pools.json`](infra/gcp/pools.json). The defaults are gateway 1-4,
-auth 1-3, and links 1-4 `e2-standard-2` workers. The minimum topology is six
-VMs: one manager, two ingress Envoys, and one worker for each pool. At maximum
-worker scale it is three fixed VMs plus eleven workers.
+[`infra/gcp/pools.json`](infra/gcp/pools.json). The current file lists gateway
+1-4 and links 1-4 `e2-standard-2` workers at a 60% CPU target. The live reduced
+topology is five VMs: one manager, two ingress Envoys, one gateway worker, and
+one links worker. With auth restored, the full topology has gateway 1-4, auth
+1-3, and links 1-4: six VMs at minimum and three fixed VMs plus eleven workers
+at maximum worker scale.
 
 See [infra/gcp/README.md](infra/gcp/README.md) for the detailed topology, IAM,
 firewalls, certificate runbook, and lifecycle. Test history is in
@@ -122,8 +134,8 @@ every 10s:
 Gateway sidecar CPU is part of the gateway VM's host CPU, so it counts toward
 the gateway pool's own scaling signal. The ingress pool is not part of this
 autoscaler and stays at two VMs. Scaling one worker pool never directly changes
-another pool's desired count; all three pools use their own CPU samples and
-limits.
+  another pool's desired count; each deployed pool uses its own CPU samples
+and limits.
 
 Self-healing is independent of CPU. Every 2s the controller probes each
 worker's `/readyz` and lists the labelled GCE instances. A failed probe removes
@@ -153,10 +165,13 @@ uploads the committed repository at `HEAD`, builds the service and controller
 binaries on the manager, starts the observability stack and controller, obtains
 the certificate while the NLB is already routing port 80 to ingress-1, copies it
 to ingress-2, and starts both ingress Envoys. The controller creates the initial
-workers. The script waits for all pools and public HTTPS health before printing
-the URL. The anycast frontend has two forwarding rules, so the fixed cost is a
-little higher than the single-rule estimate; the stack is still intended for
-short test windows, not 24/7.
+workers for the pools listed in `infra/gcp/pools.json` (gateway and links in the
+current reduced topology; no auth VM is created). The script waits for all
+deployed pools and public HTTPS health before printing the URL. It still prints
+an admin-login URL because local credentials persist, but login returns 503
+while auth is not deployed. The anycast frontend has two forwarding rules, so
+the fixed cost is a little higher than the single-rule estimate; the stack is
+still intended for short test windows, not 24/7.
 
 `down.sh` stops the controller, deletes controller-created worker VMs (by label
 and name pattern), then runs `terraform destroy` for the NLB, ingress VMs,
@@ -175,7 +190,9 @@ Alertmanager, and ingress Envoy admin.
 
 - `gateway`: public entry point, routing, and authentication enforcement. It
   calls auth and links through its local Envoy sidecar at `127.0.0.1:10000`.
-- `auth`: users, login, sessions, and internal session validation.
+- `auth`: users, login, sessions, and internal session validation. Source and
+  binaries remain, but the auth pool is not deployed in the current reduced
+  topology.
 - `links`: creates and redirects short links.
 - `controller`: GCE VM provider, pool reconciliation, CPU autoscaling,
   self-healing, multi-view xDS/ADS endpoint publishing, worker bootstrap and
@@ -183,8 +200,8 @@ Alertmanager, and ingress Envoy admin.
 - **Ingress Envoy pool**: two fixed VMs behind the GCP NLB. Public TLS
   termination, HTTP redirect, and dynamic EDS load balancing to the gateway
   pool only.
-- **Gateway Envoy sidecars**: one per gateway VM. Local load balancing to auth
-  and links only, over private worker ports.
+- **Gateway Envoy sidecars**: one per gateway VM. Local load balancing to links
+  (and auth when the auth pool is deployed) only, over private worker ports.
 
 ## Deferred improvements
 
@@ -207,14 +224,18 @@ limits and deferred improvements:
   planned latency comparison with gRPC is still a future test.
 - **Worker minimum.** Pools at `min=1` have a one-VM outage gap during
   self-heal; raising `min` would trade cost for availability.
-- **GCP quota for multi-pool autoscaling.** The project default is 12 global
-  `CPUS_ALL_REGIONS` and 8 instances. The baseline uses 9 CPU quota units and 6
-  instances, so only one extra `e2-standard-2` fits at a time. Scaling all three
-  pools by one worker each needs 15 CPU units and 9 instances; reaching the
-  configured maxima (4 gateway, 3 auth, 4 links) needs 25 CPU units and 14
-  instances. A Cloud Quotas preference for 32 CPUs / 16 instances was granted
-  only the defaults (12 / 8); later 15 CPU / 9 instance and 25 CPU / 14 instance
-  preferences were also denied. Raise both limits before relying on simultaneous
+- **GCP quota and reduced-topology headroom.** The project default is 12 global
+  `CPUS_ALL_REGIONS` and 8 instances. With auth not deployed, the current
+  baseline uses 5 VMs, 7 CPU quota units, and 5 instances, leaving room for
+  gateway 2 + links 2: 2 more workers add 4 CPU units and 2 instances, reaching
+  11 CPU units and 7 instances, within 12 / 8. The full three-pool arithmetic is
+  historical: the baseline uses 9 CPU quota units and 6 instances, so only one
+  extra `e2-standard-2` fits at a time. Scaling all three pools by one worker
+  each needs 15 CPU units and 9 instances; reaching the configured maxima
+  (4 gateway, 3 auth, 4 links) needs 25 CPU units and 14 instances. A Cloud
+  Quotas preference for 32 CPUs / 16 instances was granted only the defaults
+  (12 / 8); later 15 CPU / 9 instance and 25 CPU / 14 instance preferences were
+  also denied. Raise both limits before relying on simultaneous three-pool
   scale-out or reaching the configured maxima.
 - **Links DB connection pool and the CPU autoscaling signal.** `pgxpool` defaults
   to `max(4, NumCPU) = 4` connections per links worker. At about 1.4k direct
@@ -222,6 +243,12 @@ limits and deferred improvements:
   the 60% target. Tuning `pool_max_conns` against the Neon connection budget, or
   adding a latency/queue-based signal for DB-bound services, is the next step.
   The k6 test used `pool_max_conns=16` temporarily and restored it.
+- **Reduced-topology default and links scale-up.** In the current gateway+links
+  showcase, the default 1,500 redirects/s run scales gateway 1 -> 2 but leaves
+  links at 1; links CPU is about 28% at that rate. The reduced baseline has
+  quota headroom for gateway 2 + links 2, but the public 1,500 rps path alone
+  does not reach links' 60% target. Links 1 -> 2 needs a direct top-up on the
+  links pool or more redirect load.
 - **Dashboard event fidelity and history.** The collector derives events from
   status samples, so quota-failed transient inserts can look like self-heal rows;
   its history window is five minutes. Annotate failed creates and keep a longer
@@ -316,9 +343,10 @@ only that exact path to the manager's controller (port 8080); normal application
 traffic still routes only to the gateway pool. The snapshot joins controller
 state with Prometheus history (CPU, pool worker counts, request rate, p95 latency,
 error rate) and adds one `httpEdges` sample per history point for three hops:
-`ingress-gateway` (gateway server HTTP metrics), `gateway-auth` and
-`gateway-links` (the gateway's upstream HTTP metrics). The API is read-only and
-contains no credentials or database DSNs.
+`ingress-gateway` (gateway server HTTP metrics), `gateway-auth`, and
+`gateway-links` (the gateway's upstream HTTP metrics). The dashboard omits the
+auth cards and `gateway-auth` edge when the snapshot has no auth pool. The API
+is read-only and contains no credentials or database DSNs.
 
 Reload Prometheus after editing rules:
 
@@ -335,33 +363,39 @@ Reload Envoy after editing the local config:
 From Git Bash, `loadtest/run.sh` wraps the k6 tests and the GCP lookups they
 need:
 
-    bash loadtest/run.sh              # default full-stack showcase
-    bash loadtest/run.sh default      # 1,500 redirects/s + 2 logins/s, about 2m35s
+    bash loadtest/run.sh              # default gateway+links showcase
+    bash loadtest/run.sh default      # 1,500 redirects/s, no logins, about 2m35s
     bash loadtest/run.sh gateway      # gateway-only autoscale test, 1,500 redirects/s
     bash loadtest/run.sh smoke        # short redirect smoke test, 30 rps for 20s
-    bash loadtest/run.sh auth         # auth-only login test
+    bash loadtest/run.sh auth         # auth-only login test (needs the full auth pool)
     bash loadtest/run.sh selfheal     # links self-heal test (default pool)
     bash loadtest/run.sh selfheal gateway
     bash loadtest/run.sh reset        # clear dashboard history/events, no VM changes
     bash loadtest/run.sh help
 
-Default (no argument) is the full-stack showcase: `loadtest/autoscale.js` at
-1,500 redirects/s and 2 logins/s with a 20s ramp, 120s hold, and 15s ramp down
-(`PRE_VUS_REDIRECTS=150`, `MAX_VUS_REDIRECTS=600`, `PRE_VUS_LOGINS=20`,
-`MAX_VUS_LOGINS=40`). It requires a working link and admin credentials and
-drives gateway and links through redirects and gateway and auth through logins.
-Under the current quota the gateway consumes the single spare worker while auth
-and links stay below the 60% target (about 31% and 28%), so the default run does
-not show links autoscaling. The 2026-12-24 run is documented in
+Default (no argument) is the gateway+links showcase for the reduced topology:
+`loadtest/autoscale.js` at 1,500 redirects/s with `LOGIN_TO=0`, no login traffic,
+and no admin credentials, over a 20s ramp, 120s hold, and 15s ramp down
+(`PRE_VUS_REDIRECTS=150`, `MAX_VUS_REDIRECTS=600`). It needs a working link and
+drives ingress -> gateway -> links. Under the current default, gateway scales
+1 -> 2 but links stays at 1: links CPU was about 28% at 1,500 redirects/s in the
+earlier measurement, below the 60% target. Links 1 -> 2 in the reduced topology
+needs a direct top-up on the links pool or more redirect load; the public
+1,500 rps default alone does not trigger links autoscaling. T-048, the
+2026-12-24 default report, is historical: it ran the old 1,500 redirects/s +
+2 logins/s default on the full three-pool topology. See
 [docs/testing/runs/T-048-default-showcase-report.md](docs/testing/runs/T-048-default-showcase-report.md).
 
 `gateway` is the explicit gateway-only autoscale test: 1,500 redirects/s, no
-logins, 20s ramp, 140s hold, 15s ramp down. `reset` waits for the baseline
-(three healthy workers in the snapshot and three `shortener-managed`
-instances in gcloud, including any draining/STOPPING worker), restarts `shortener-controller` on the manager VM over SSH
-using `~/.ssh/shortener_gcp` (override `SSH_KEY`), and waits until the snapshot
-has no events and at most five `httpEdges` history points. It clears the
-dashboard's five-minute history and events but changes no VMs.
+logins, 20s ramp, 140s hold, 15s ramp down. `reset` waits for the reduced
+baseline (two healthy workers in the snapshot and two `shortener-managed`
+instances in gcloud, including any draining/STOPPING worker; override with
+`EXPECTED_WORKERS=3` for the full topology), restarts `shortener-controller` on
+the manager VM over SSH using `~/.ssh/shortener_gcp` (override `SSH_KEY`), and
+waits until the snapshot has no events and at most five `httpEdges` history
+points. It clears the dashboard's five-minute history and events but changes no
+VMs. `auth` remains available but requires restoring the auth pool and the full
+topology.
 
 `showcase/01-gateway.sh`, `showcase/02-selfheal.sh`, and
 `showcase/03-default.sh` each run `reset` and then the matching mode. See
@@ -373,8 +407,9 @@ files. It discovers the URL itself: it reads the anycast IP from the
 `https://<ip>.sslip.io`. It uses the default code `yavwojpk` and, if that does
 not return 302, creates a link through the admin API. It reads
 `~/.config/shortener-gcp/admin.txt` (line 1 email, line 2 password) only for
-auth mode, the default full-stack mode, and link creation, and never prints
-credentials. k6 is expected at `/c/Program Files/k6/k6.exe`, then on `PATH`.
+link creation and `auth` mode; the default redirect-only run sends no login
+traffic and never prints credentials. k6 is expected at
+`/c/Program Files/k6/k6.exe`, then on `PATH`.
 Override any of this with `BASE_URL`, `CODE`, `EMAIL`, `PASSWORD`, `K6_BIN`,
 `ADMIN_FILE`, `ANYCAST_IP`, `REGION`, `DEFAULT_CODE`, `SSH_KEY`,
 `SELFHEAL_RATE`, `SELFHEAL_DURATION`, `SELFHEAL_DELAY`, or `SELFHEAL_TIMEOUT`.
@@ -389,7 +424,8 @@ one RUNNING worker. Because the pool minimum is 1, deleting that worker causes
 a real outage and a high failure rate until the controller replaces it. The
 optional second argument is `links` (default) or `gateway`; `gateway` is wired
 but has not been run. The 2026-12-24 links run is documented in
-[docs/testing/runs/T-047-selfheal-report.md](docs/testing/runs/T-047-selfheal-report.md).
+[docs/testing/runs/T-047-selfheal-report.md](docs/testing/runs/T-047-selfheal-report.md)
+(recorded on the full three-pool topology; the links path is unchanged).
 
 ### Raw k6 scripts (advanced)
 
@@ -403,15 +439,17 @@ valid link code, and set `TARGET_URL` if the link does not target
 `loadtest/autoscale.js` is the mixed public-path test used for the dashboard
 scale-up report: redirects go ingress -> gateway -> links, and valid logins go
 ingress -> gateway -> auth (Argon2id). Set `REDIRECT_TO=0` or `LOGIN_TO=0` to
-disable one scenario. The default mode runs it at 1,500 redirects/s plus 2
-logins/s; `gateway` runs it with `LOGIN_TO=0`. The scripts use arrival-rate
-scenarios and can be sized with `RAMP_UP`, `HOLD`, `RAMP_DOWN`, `PRE_VUS_*`,
-and `MAX_VUS_*`:
+disable one scenario. `loadtest/run.sh default` calls it with
+`REDIRECT_TO=1500` and `LOGIN_TO=0`; `gateway` also uses `LOGIN_TO=0` with a
+longer hold. Run directly, the script defaults to 600 redirects/s plus 20
+logins/s, so pass the env explicitly. The scripts use arrival-rate scenarios and
+can be sized with `RAMP_UP`, `HOLD`, `RAMP_DOWN`, `PRE_VUS_*`, and `MAX_VUS_*`:
 
-    k6 run -e BASE_URL=https://<anycast-ip>.sslip.io -e CODE=<code> -e EMAIL=<admin-email> -e PASSWORD=<admin-password> -e REDIRECT_TO=1500 -e LOGIN_TO=0 -e RAMP_UP=20s -e HOLD=140s -e RAMP_DOWN=15s loadtest/autoscale.js
+    k6 run -e BASE_URL=https://<anycast-ip>.sslip.io -e CODE=<code> -e REDIRECT_TO=1500 -e LOGIN_TO=0 -e RAMP_UP=20s -e HOLD=140s -e RAMP_DOWN=15s loadtest/autoscale.js
     k6 run -e BASE_URL=https://<anycast-ip>.sslip.io -e CODE=<code> -e EMAIL=<admin-email> -e PASSWORD=<admin-password> -e REDIRECT_TO=0 -e LOGIN_TO=8 -e RAMP_UP=10s -e HOLD=110s -e RAMP_DOWN=10s loadtest/autoscale.js
 
-The 2026-12-24 run is documented in
+The second command needs the full three-pool topology (auth restored) and fails
+against the reduced stack. The 2026-12-24 full-topology run is documented in
 [docs/testing/runs/T-046-autoscale-report.md](docs/testing/runs/T-046-autoscale-report.md).
 Gateway, auth, and links each scaled 1 -> 2 and back. Two constraints shaped the
 run: the project quota allows only one extra e2-standard-2 at a time, so the
@@ -441,14 +479,18 @@ It has two sources:
   pointed at a snapshot with `?api=https://<anycast-ip>.sslip.io/dashboard/snapshot`,
   which is useful when the anycast IP changed after a redeploy.
 
-The live page shows the gateway, auth, and links pools; host CPU against the 60%
-target; worker counts; self-heal and scaling events; live logs; and graphs for
+The live page shows the pools present in the snapshot. With auth deployed it
+shows gateway, auth, and links; in the current reduced gateway+links topology
+the auth lane, cards, legends, charts, and `gateway -> auth` edge are omitted,
+and the status reads 2 of 8 workers. It shows host CPU against the 60% target,
+worker counts, self-heal and scaling events, live logs, and graphs for
 inter-service HTTP request rate and p95 latency across `ingress -> gateway`,
-`gateway -> auth`, and `gateway -> links`, with current error rates. The snapshot
-is read-only and unauthenticated. The fleet snapshot describes the worker fleet;
-the managed NLB, fixed ingress pair, and manager are fixed UI topology. The
-GitHub Pages workflow builds the site from `dashboard/` and is triggered by
-`dashboard/**` changes or `workflow_dispatch`.
+`gateway -> links`, and (when present) `gateway -> auth`, with current error
+rates. The snapshot is read-only and unauthenticated. The fleet snapshot
+describes the worker fleet; the managed NLB, fixed ingress pair, and manager
+are fixed UI topology. The GitHub Pages workflow builds the site from
+`dashboard/` and is triggered by `dashboard/**` changes or `workflow_dispatch`;
+the run for commit 36c2880 succeeded (run 51520355462).
 
     cd dashboard
     npm install
