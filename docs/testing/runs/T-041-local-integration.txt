@@ -1,0 +1,23 @@
+T-041 local verification summary (2026-12-24, Windows host + Docker Desktop, Envoy v1.39.6)
+- Static checks: gofmt -l clean; go test ./... all packages pass; go vet ./... clean;
+  terraform fmt -check -recursive and terraform validate pass; bash -n on up.sh, down.sh,
+  startup.sh passes; docker compose -f compose.manager.yaml config --quiet passes;
+  promtool check config passes (1 rule file, 4 rules); dashboard npm run build passes.
+- Envoy validation: the rendered infra/gcp/ingress/envoy.yaml (local.test cert, manager IP)
+  validates with Envoy; the controller-rendered gateway sidecar YAML validates with Envoy.
+- Local Docker integration with the new multi-view xDS server:
+  * views: shortener-ingress -> gateway only; shortener-gateway-sidecar -> auth + links only.
+  * two gateway echo backends, two auth echo backends, two links echo backends, actual
+    ingress Envoy config (TLS), sidecar Envoy config, and a local gateway binary.
+  * Ingress: HTTPS /healthz round-robined gw-a/gw-b; after removing gw-a from xDS all four
+    next requests hit gw-b; /metrics returned 404; :80 returned 301 to HTTPS; ingress
+    /config_dump exposed only gateway and xds_cluster.
+  * Sidecar: /api/auth/me first hit auth-a; adding auth-b by xDS produced auth-b/auth-a
+    alternation; /api/links and /abc hit links-a, then only links-b after links-a was removed;
+    sidecar /config_dump exposed only auth, links, xds_cluster.
+  * Gateway readiness: /readyz was 200 with the sidecar, 503 ({"status":"not_ready"}) after
+    stopping it and 503 upstream unavailable for requests; restarting the sidecar restored 200.
+    Gateway -> sidecar -> auth and gateway -> sidecar -> links requests returned expected bodies.
+
+Notes: scratch .localit source and Docker containers were removed after the run; no repo files
+from the harness were committed.

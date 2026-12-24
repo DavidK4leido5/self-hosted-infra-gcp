@@ -1,0 +1,11 @@
+T-043 GCP anycast teardown (2026-12-24)
+- Command: bash infra/gcp/down.sh (commit c5014fb).
+- Result: PASS. DOWN_EXIT=0.
+- Observed: controller stopped, 3 controller-created workers deleted, then Terraform destroyed
+  29 resources (NLB forwarding rules, backend service, regional health check, anycast address,
+  ingress VMs and instance groups, manager VM, VPC, subnet, router, NAT, firewalls, service
+  accounts/IAM).
+- Post-check: gcloud instances, disks, addresses, routers, forwarding rules, backend services
+  are all empty; networks and firewall rules contain only project defaults; only the default
+  compute service account remains; terraform state list is empty; https://34.87.87.229.sslip.io/
+  healthz timed out. Terraform state, local credentials, SSH key, and Neon data were kept.

@@ -1,0 +1,35 @@
+T-042 GCP anycast cold start and live verification (2026-12-24)
+- Commit: c5014fb. Commands: bash infra/gcp/up.sh; public curl smoke; gcloud compute
+  instances/forwarding-rules/backend-services/addresses; manager SSH queries to
+  controller /status, Prometheus API, and ingress Envoy admin.
+- up.sh exit 0; cold start about 10 minutes (Terraform, image pulls, worker sidecar Docker,
+  certificate preflight and certbot, ingress Envoy, health checks). Terraform added 29 resources.
+- Anycast front: one regional external IP 34.87.87.229. Forwarding rules shortener-nlb-http
+  (TCP 80) and shortener-nlb-https (TCP 443) both use that IP. Regional EXTERNAL TCP backend
+  service with two zonal unmanaged instance groups; regional TCP:80 health check. Both ingress
+  VMs were HEALTHY for both forwarding rules before and after failover.
+- Six VMs: shortener-manager e2-medium (asia-southeast1-b), shortener-ingress-1 e2-medium
+  (asia-southeast1-b, 10.42.0.2, private only), shortener-ingress-2 e2-medium
+  (asia-southeast1-c, 10.42.0.4, private only), and e2-standard-2 workers gateway
+  10.42.0.5, auth 10.42.0.6, links 10.42.0.7 in asia-southeast1-b.
+- Public smoke at https://34.87.87.229.sslip.io (valid Let's Encrypt certificate):
+  GET /healthz 200 {"status":"ok"}; GET /metrics 404; HTTP :80 -> 301 to HTTPS;
+  unauthenticated POST /api/links 401; admin login 200; GET /api/auth/me 200;
+  POST /api/links 201 code d4auohzk; GET /d4auohzk 302 to https://example.com/.
+- Controller status: ready=true xds_ok=true; gateway/auth/links each desired=1 ready=1.
+- Ingress admin on both VMs: cluster.gateway.membership_healthy: 1 and
+  cluster.xds_cluster.membership_healthy: 1; no auth/links membership entries.
+  Gateway serial output: gateway listening auth=http://127.0.0.1:10000
+  links=http://127.0.0.1:10000 sidecar_ready_check=true; manager -> gateway /readyz 200
+  (it checks sidecar admin /ready). The gateway worker started with Docker sidecar.
+- Prometheus active targets all up: gateway 10.42.0.5:8080, auth 10.42.0.6:8081,
+  links 10.42.0.7:8082, ingress-1 10.42.0.2:9901, ingress-2 10.42.0.4:9901.
+- Failover: stopped shortener-ingress-1; backend health then showed only ingress-2 healthy
+  for both forwarding rules; six consecutive public HTTPS /healthz probes all returned 200;
+  ingress-2 gateway membership_healthy stayed 1. After starting ingress-1, both ingress VMs
+  were HEALTHY for both forwarding rules again after about 30s and public health stayed 200.
+- Public ports beyond the NLB rules were blocked: anycast :10000 and :9901 timed out, manager
+  :8080 timed out. Only the manager has an admin SSH external IP; ingress SSH goes through
+  the manager ProxyCommand.
+
+Note: full logs remain only in the session temp directory; this file is the durable summary.

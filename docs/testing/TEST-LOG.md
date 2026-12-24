@@ -523,3 +523,46 @@ this file. A retest gets a new ID and references the original test.
   - Local build (tsc + Vite) passed; `git diff --check -- dashboard` clean. Local Playwright at 1440x900 showed the three service pools, dedicated LB and manager architecture, host CPU against the 60% target, and pool scale-up events. At ~50s the mock had 4 running workers of 11, Gateway and Links scaling, 7 events eventually, with no console issues. The route and screenshots were reviewed.
   - GitHub Actions build and deploy jobs succeeded for c68819c. Live `https://davidk4leido5.github.io/self-hosted-infra-gcp/` returned HTTP 200 and rendered "Service pools", "Edge LB VM", "Manager VM", "Neon Postgres", "Mock data", and "target 60%" with no old single-fleet/cache copy and no console errors. The live 1440px screenshot was inspected.
 - Evidence: https://github.com/DavidK4leido5/self-hosted-infra-gcp/actions/runs/51348873510
+
+## T-041: Anycast ingress, gateway sidecar, and local integration checks
+
+- Date: 2026-12-24
+- Stage: controller/xDS unit tests and local Envoy integration
+- Commit: c5014fb
+- Commands: `go test ./...`, `go vet ./...`, `gofmt -l cmd internal`, `terraform fmt -check -recursive infra/gcp`, `terraform validate`, `bash -n infra/gcp/{up,down,startup}.sh`, `docker compose -f compose.manager.yaml config --quiet`, `promtool check config`, Envoy v1.39.6 `--mode validate` for the rendered ingress and gateway-sidecar configs, `npm.cmd run build` in `dashboard/`, and a local Docker integration with the multi-view xDS server.
+- Pass condition: all static checks pass; Envoy accepts both new configs; ingress sees gateway endpoints only; gateway sidecar sees auth/links only; xDS updates rebalance traffic without reloads; gateway readiness depends on its sidecar; installed dashboard builds.
+- Result: PASS
+- Observed:
+  - Go tests cover xDS view isolation and independent snapshots, gateway-sidecar bootstrap (localhost auth/links URLs, Docker setup, xDS host), worker pool tags, and gateway readiness dependency. Terraform, shell, Compose, Prometheus (1 rule file, 4 rules), and Envoy validation pass. Dashboard build passes; the owner's Playwright check at 1440px found the anycast topology, fixed ingress strip, e2-standard-2 workers, sidecar logs, self-heal, responsive views, and all states with no console errors.
+  - Local Docker run with the actual ingress config, sidecar config, echo backends, and a local gateway: HTTPS /healthz round-robined two gateways and moved all traffic to the remaining gateway after an xDS update; /metrics was 404; HTTP :80 returned 301. Ingress config dump had only gateway and xds_cluster. Sidecar routed auth to auth-a, then alternated auth-a/auth-b after auth-b was added; links went from links-a to links-b only after links-a was removed; sidecar config dump had only auth, links, and xds_cluster.
+  - Gateway /readyz was 200 with its sidecar, 503 {"status":"not_ready"} after stopping the sidecar, and 200 again after restart. Requests through the gateway and sidecar reached auth and links.
+- Evidence: [runs/T-041-local-integration.txt](runs/T-041-local-integration.txt)
+
+## T-042: GCP anycast cold start and live verification
+
+- Date: 2026-12-24
+- Stage: cloud lifecycle plus live traffic and ingress failover
+- Commit: c5014fb
+- Environment: GCP asia-southeast1, GCP external passthrough NLB anycast IP 34.87.87.229, two private ingress Envoy VMs in zones b/c, manager e2-medium, gateway/auth/links e2-standard-2 workers, Neon external.
+- Commands: `bash infra/gcp/up.sh`, public curl smoke, gcloud forwarding-rules/backend-services/instances queries, manager SSH queries to controller /status, Prometheus targets, ingress Envoy admin, and a stop/start of shortener-ingress-1.
+- Pass condition: up.sh succeeds; NLB owns one IP with TCP 80/443 forwarding rules; both ingress VMs are healthy; the minimum six VMs are up; public HTTPS smoke works through anycast; gateway localhost sidecar carries auth/links traffic; ingress sees only gateway; failover keeps public traffic working; metrics and blocking checks pass.
+- Result: PASS
+- Observed:
+  - up.sh exited 0 after about 10 minutes and Terraform added 29 resources. The six VMs were one manager and two ingress VMs on e2-medium (ingress across asia-southeast1-b/c, private only), plus three e2-standard-2 workers in asia-southeast1-b.
+  - NLB: `shortener-nlb-http` (TCP 80) and `shortener-nlb-https` (TCP 443) shared IP 34.87.87.229; the EXTERNAL TCP backend service used two zonal unmanaged groups and a regional TCP:80 health check. Both ingress VMs were HEALTHY for both rules.
+  - Public smoke at https://34.87.87.229.sslip.io with a valid Let's Encrypt cert: /healthz 200; /metrics 404; HTTP :80 -> 301; unauthenticated POST /api/links 401; admin login 200; /api/auth/me 200; POST /api/links 201 (code d4auohzk); GET /d4auohzk 302 to https://example.com/.
+  - Controller status ready=true, xds_ok=true, and gateway/auth/links each desired=1 ready=1. Manager-to-gateway /readyz returned 200. The gateway serial log showed AUTH_URL/LINKS_URL at 127.0.0.1:10000 and sidecar_ready_check=true. Both ingress admins reported cluster.gateway.membership_healthy 1 only (plus xds_cluster); they had no auth/links clusters. Prometheus showed all five targets up (three workers plus both ingress Envoy admins).
+  - Failover: after stopping shortener-ingress-1, the backend service reported only ingress-2 healthy for both forwarding rules; six consecutive public HTTPS health probes returned 200; ingress-2 still had healthy gateway membership. After starting ingress-1, both ingress VMs were HEALTHY for both rules again after about 30s and public health stayed 200.
+  - Blocked ports: anycast :10000 and :9901, and manager :8080 all timed out. Ingress SSH was reachable only through the manager jump.
+- Evidence: [runs/T-042-anycast-live-verification.txt](runs/T-042-anycast-live-verification.txt)
+
+## T-043: GCP anycast teardown and zero-resource check
+
+- Date: 2026-12-24
+- Stage: cloud lifecycle teardown
+- Commit: c5014fb
+- Command: `bash infra/gcp/down.sh`
+- Pass condition: controller stopped, workers deleted, Terraform destroy completes, and no billable GCP compute resources remain.
+- Result: PASS
+- Observed: down.sh exited 0. It stopped the controller, deleted the 3 controller-created workers, and Terraform destroyed 29 resources (NLB forwarding rules, backend service, health check, anycast address, ingress VMs and instance groups, manager VM, VPC, subnet, router, NAT, firewalls, service accounts/IAM). Instances, disks, addresses, routers, forwarding rules, and backend services are empty; networks/firewalls contain only project defaults; only the default compute service account remains; `terraform state list` is empty; the public URL timed out. Terraform state, local credentials, SSH key, and Neon data remain.
+- Evidence: [runs/T-043-anycast-down.txt](runs/T-043-anycast-down.txt)
