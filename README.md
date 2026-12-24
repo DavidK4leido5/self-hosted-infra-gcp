@@ -364,6 +364,7 @@ need:
     bash loadtest/run.sh              # default gateway+links showcase
     bash loadtest/run.sh default      # 1,500 then 2,600 redirects/s, about 5m35s
     bash loadtest/run.sh gateway      # gateway-only autoscale test, 1,500 redirects/s
+    bash loadtest/run.sh capacity     # capped staircase, run `reset` first, about 8m55s
     bash loadtest/run.sh smoke        # short redirect smoke test, 30 rps for 20s
     bash loadtest/run.sh auth         # auth-only login test (needs the full auth pool)
     bash loadtest/run.sh selfheal     # links self-heal test (default pool)
@@ -396,6 +397,15 @@ redirects/s + 2 logins/s default on the full three-pool topology. See
 `showcase/01-gateway.sh`, `showcase/02-selfheal.sh`, and
 `showcase/03-default.sh` each run `reset` and then the matching mode. See
 [showcase/README.md](showcase/README.md) for the three-scene runbook.
+
+`capacity` is the diagnostic staircase used to find the ceiling. After a
+`reset`, it warms up at 1,500 rps for 260s (enough for both workers to boot),
+then steps through 3,000, 3,300, 3,600, and 4,000 redirects/s for 45s each
+with 15s ramps. Thresholds are disabled so saturation is visible as data; the
+run takes about 8m55s. T-050 result: 2,600 rps is clean; at the 3,600 target
+the system delivered 3,611 rps with 7.06% errors and 2.04s p95, and the 4,000
+target delivered less useful work while errors remained. See
+[docs/testing/runs/T-050-capacity-staircase-report.md](docs/testing/runs/T-050-capacity-staircase-report.md).
 
 The wrapper exists because k6 cannot call gcloud or read local credential
 files. It discovers the URL itself: it reads the anycast IP from the

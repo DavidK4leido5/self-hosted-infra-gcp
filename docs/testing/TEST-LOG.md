@@ -648,3 +648,10 @@ this file. A retest gets a new ID and references the original test.
 - Command: `bash showcase/03-default.sh`
 - Result: PASS. 633,509 requests, 0 failed, 100% checks, p95 76.61 ms; both pools scaled 1 -> 2 and stayed at the max of 2; gateway held 60.6-62.3% CPU at 2,600 rps without scaling further.
 - Evidence: [runs/T-049-default-capped-pools-report.md](runs/T-049-default-capped-pools-report.md), [runs/T-049-default-capped-pools-k6.txt](runs/T-049-default-capped-pools-k6.txt), [runs/T-049-default-capped-pools-summary.json](runs/T-049-default-capped-pools-summary.json), [runs/T-049-default-capped-pools.png](runs/T-049-default-capped-pools.png)
+
+## T-050: capped capacity staircase
+
+- Date: 2026-12-24
+- Command: `bash loadtest/run.sh reset && bash loadtest/run.sh capacity`
+- Result: no thresholds by design. 2,600 rps is clean from T-049; the knee is between 2,600 and about 3,000 rps. At the 3,600 target the system delivered 3,611 rps with 7.06% errors and 2.04s p95. Highest delivered throughput was about 3,700 rps, not healthy.
+- Evidence: [runs/T-050-capacity-staircase-report.md](runs/T-050-capacity-staircase-report.md), [runs/T-050-capacity-staircase-k6.txt](runs/T-050-capacity-staircase-k6.txt), [runs/T-050-capacity-staircase-summary.json](runs/T-050-capacity-staircase-summary.json), [runs/T-050-capacity-staircase.png](runs/T-050-capacity-staircase.png)

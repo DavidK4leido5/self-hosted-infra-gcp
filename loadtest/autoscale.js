@@ -9,6 +9,7 @@ import { check } from 'k6';
 // Required env: BASE_URL, CODE. For auth_logins: EMAIL, PASSWORD.
 // Optional sizing: REDIRECT_TO, LOGIN_TO, RAMP_UP, HOLD, RAMP_DOWN,
 // PEAK_TO, PEAK_RAMP, PEAK_HOLD (optional second redirect plateau),
+// STEPS (comma-separated target:hold pairs after the hold, e.g. 3000:60s,3600:60s),
 // START_REDIRECTS, START_LOGINS, PRE_VUS_REDIRECTS, MAX_VUS_REDIRECTS,
 // PRE_VUS_LOGINS, MAX_VUS_LOGINS.
 // Set REDIRECT_TO=0 or LOGIN_TO=0 to disable that scenario.
@@ -34,6 +35,14 @@ const RAMP_DOWN = __ENV.RAMP_DOWN || '20s';
 const PEAK_TO = positiveNumber(__ENV.PEAK_TO, 0);
 const PEAK_RAMP = __ENV.PEAK_RAMP || '30s';
 const PEAK_HOLD = __ENV.PEAK_HOLD || '120s';
+const STEPS = (__ENV.STEPS || '')
+  .split(',')
+  .map((part) => {
+    const [targetText, hold] = part.trim().split(':');
+    const target = Number(targetText);
+    return target > 0 && hold ? { target, hold } : null;
+  })
+  .filter(Boolean);
 const PRE_VUS_REDIRECTS = positiveNumber(__ENV.PRE_VUS_REDIRECTS, 100);
 const MAX_VUS_REDIRECTS = positiveNumber(__ENV.MAX_VUS_REDIRECTS, 600);
 const PRE_VUS_LOGINS = positiveNumber(__ENV.PRE_VUS_LOGINS, 20);
@@ -57,6 +66,10 @@ if (REDIRECT_TO > 0) {
       { target: PEAK_TO, duration: PEAK_RAMP },
       { target: PEAK_TO, duration: PEAK_HOLD },
     );
+  }
+  for (const step of STEPS) {
+    redirectStages.push({ target: step.target, duration: '15s' });
+    redirectStages.push({ target: step.target, duration: step.hold });
   }
   redirectStages.push({ target: START_REDIRECTS, duration: RAMP_DOWN });
   scenarios.redirects = {

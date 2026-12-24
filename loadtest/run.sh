@@ -18,6 +18,9 @@ Modes:
             then 2600 redirects/s for 120s; 20s/30s ramps, 15s ramp down.
             Pools are capped at two workers.
   gateway   gateway-only autoscale test: 1500 redirects/s, 20s ramp, 140s hold.
+  capacity  capped staircase to find the ceiling: 1500 warm-up for 260s, then
+            3000, 3300, 3600, and 4000 redirects/s for 45s each (15s ramps).
+            No thresholds; run `reset` first. Both pools must already be up.
   reset     wait for the baseline (all pools desired=1), then restart the controller
             to clear dashboard history/events. No VMs are changed.
   smoke     short redirect smoke test (30 redirects/s, 20s total).
@@ -200,6 +203,22 @@ run_gateway() {
     loadtest/autoscale.js
 }
 
+run_capacity() {
+  ensure_code
+  echo "Capacity staircase: 1500 warm-up, then 3000, 3300, 3600, 4000 redirects/s; about 8m55s."
+  echo "Both pools stay capped at two workers; thresholds are disabled so saturation shows in the data."
+  "$K6_BIN" run --no-thresholds \
+    -e BASE_URL="$BASE_URL" -e CODE="$CODE" \
+    -e REDIRECT_TO=1500 -e LOGIN_TO=0 \
+    -e RAMP_UP=20s -e HOLD=260s \
+    -e STEPS='3000:45s,3300:45s,3600:45s,4000:45s' \
+    -e RAMP_DOWN=15s \
+    -e PRE_VUS_REDIRECTS=600 -e MAX_VUS_REDIRECTS=5000 \
+    -e PRE_VUS_LOGINS=1 -e MAX_VUS_LOGINS=1 \
+    --summary-export "${SUMMARY_EXPORT:-$HOME/k6-capacity-summary.json}" \
+    loadtest/autoscale.js
+}
+
 run_smoke() {
   ensure_code
   "$K6_BIN" run \
@@ -329,7 +348,7 @@ run_selfheal() {
 mode="${1:-default}"
 case "$mode" in
   help|-h|--help) usage; exit 0 ;;
-  default|gateway|smoke|auth|selfheal|reset) ;;
+  default|gateway|capacity|smoke|auth|selfheal|reset) ;;
   *) usage >&2; die "unknown mode: $mode" ;;
 esac
 shift || true
@@ -341,6 +360,7 @@ echo "Base URL: $BASE_URL"
 case "$mode" in
   default) run_default ;;
   gateway) run_gateway ;;
+  capacity) run_capacity ;;
   smoke) run_smoke ;;
   auth) run_auth ;;
   selfheal) run_selfheal "${1:-links}" ;;
