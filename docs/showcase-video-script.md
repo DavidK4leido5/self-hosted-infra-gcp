@@ -2,7 +2,7 @@
 
 A four-part walkthrough of the build, the infrastructure decisions, and the tests.
 
-**Format:** four parts, 36 voiceover blocks. Full read at a relaxed pace is about 10 to 11 minutes, including pauses. Two blocks are marked optional; dropping both gives a tighter cut.
+**Format:** four parts, 41 voiceover blocks. Full read at a relaxed pace is about 12 to 13 minutes, including pauses. Two blocks are marked optional; dropping both gives a tighter cut.
 
 **Recording build:** the live GCP topology is the five-VM gateway + links build (manager, two ingress Envoys, one gateway, one links worker). Auth is intentionally absent and gets its own episode. All Part 4 test numbers come from the earlier full three-pool runs in T-046, T-047, and T-048; say that in 4.1 so the footage and the live build don't get confused.
 
@@ -114,77 +114,109 @@ A four-part walkthrough of the build, the infrastructure decisions, and the test
 
 **Title card:** Part 3: Our infra
 
-### 3.1 Infrastructure as code
+**Layer order:** 1. GCP anycast NLB -> 2. Manager -> 3. Ingress Envoy pair -> 4. Gateway + local sidecar
 
-**Visual:** Repo tree: infra/gcp/main.tf, pools.json, up.sh, down.sh. Quick shot of Terraform plan output.
+### 3.1 One layer at a time
 
-**VO:** We treat the fixed infrastructure as code with Terraform: the VPC, the NLB, ingress, the manager, IAM, and firewall rules. Then up.sh applies that, builds the binaries on the manager, bootstraps the workers, and gets TLS, while down.sh tears the whole thing back down.
+**Visual:** Full architecture diagram, then a highlight sweeps down through four bands: GCP anycast, manager, ingress, gateway.
 
-### 3.2 Decision: NLB and Envoy ingress
+**VO:** We'll take the infrastructure one layer at a time, from the public edge down to the workers. The fixed parts are Terraform, and up.sh and down.sh wrap the whole deployment, but the worker pools themselves are managed at runtime by our controller.
 
-**Visual:** Compare a passthrough NLB with one anycast IP against an Application LB. Cut to Envoy ingress config and the Let's Encrypt certificate.
+### 3.2 Layer 1: GCP anycast
 
-**VO:** The first real decision was the front door. We picked a regional external passthrough Network Load Balancer over a managed Application Load Balancer because it gives us one anycast IP, cheap TCP forwarding, and lets Envoy own TLS and routing. Envoy runs on two fixed ingress VMs in two zones, terminates TLS with a Let's Encrypt certificate, and routes only to gateway.
+**Visual:** GCP forwarding rules for ports 80 and 443, the anycast IP, and the NLB backend health check.
 
-### 3.3 Decision: fixed ingress
+**VO:** First is the only managed part of our data plane: GCP's regional external passthrough Network Load Balancer. It owns one regional anycast IP, two forwarding rules for ports 80 and 443, and the health checks that decide which ingress VM receives traffic.
 
-**Visual:** Two ingress VMs across zones; a note in the README that ingress autoscaling is deferred.
+### 3.3 Why GCP owns this layer
 
-**VO:** We kept ingress fixed and did not autoscale it in this version. Two e2-medium Envoys had enough headroom at our test loads, so it's documented as the first thing we'd add later.
+**Visual:** Simple diagram: outside world to anycast IP; packets pass through to our Envoy ingress VMs. Cross out a self-built BGP or anycast box.
 
-### 3.4 Decision: local sidecars
+**VO:** We let GCP own this piece because advertising an anycast IP and steering it across backends is the one thing we can't reasonably build inside a cloud project ourselves. It's a layer-four passthrough, not an HTTP proxy, so the TLS handshake and every routing decision still happen on our own VMs.
 
-**Visual:** Compare one shared internal proxy with a sidecar on each gateway. Highlight the direct VPC path and xDS.
+### 3.4 Layer 2: the manager
 
-**VO:** Why put an Envoy sidecar on every gateway instead of one shared internal load balancer? Because it removes a hop and a failure domain: each gateway reaches auth and links straight over the VPC, and xDS keeps those endpoint lists current without the traffic going back through ingress.
+**Visual:** Manager VM highlighted; boxes for controller, xDS server, Prometheus, Grafana, Alertmanager, snapshot API.
 
-### 3.5 Decision: our own controller
+**VO:** The next layer is the manager, a single e2-medium VM that is the control plane for everything behind the load balancer. It runs our Go controller, the xDS server, and the observability stack, and its service account has just enough Compute access to manage workers without any static keys.
 
-**Visual:** Controller code beside a crossed-out Kubernetes logo. Show the reconcile loop and xDS source.
+### 3.5 Manager: controller loop
 
-**VO:** We could have reached for Kubernetes or a managed instance group autoscaler, but at this size a cluster costs more than the app. Our own controller also gave us self-healing, CPU autoscaling, and xDS publishing in one small service.
+**Visual:** Controller code and reconcile loop: list VMs, probe /readyz, compare desired size, create or drain, publish xDS.
 
-### 3.6 The autoscaling policy
+**VO:** The controller talks to the GCE API to create and delete worker VMs, probes each worker's /readyz every two seconds, and publishes the healthy endpoint list over xDS. It's also where each pool's desired size lives, so autoscaling and self-healing meet in the same loop.
 
-**Visual:** Policy diagram: 60 percent target, three samples up, six down, cooldown 30 seconds, drain 10 seconds.
+### 3.6 Manager: scaling and healing policy
 
-**VO:** The autoscaler watches average pool CPU with a 60 percent target. It scales up after three ten-second samples above target, scales down after six samples below 30 percent, waits 30 seconds after a change, and drains a worker for ten seconds before deleting it.
+**Visual:** Policy diagram: 60 percent target, three samples up, six down, cooldown 30 seconds, drain 10 seconds; then a separate health-probe path.
 
-### 3.7 Why the asymmetry
+**VO:** Autoscaling uses average pool CPU with a 60 percent target: three ten-second samples up, six down, a 30-second cooldown, and a ten-second drain, because a new gateway takes around 100 seconds to become healthy and we don't want the pool to flap. Self-healing is separate: if a worker stays unhealthy past its grace period, the controller creates a replacement and drains the bad one, regardless of CPU.
 
-**Visual:** Timeline: gateway boot taking about 100 seconds; CPU spike then settle. Show no flapping.
+### 3.7 Manager: observability
 
-**VO:** We made it slow to add and even slower to remove on purpose. A new gateway takes around 100 seconds to become healthy, so reacting to a single spike would just churn VMs, and a short cooldown would make the pool flap.
+**Visual:** Prometheus targets, Grafana, Alertmanager; snapshot API and static GitHub Pages dashboard.
 
-### 3.8 Self-healing is separate
+**VO:** The manager also runs Prometheus, Grafana, and Alertmanager, and exposes a read-only snapshot API for the dashboard. The dashboard itself is static GitHub Pages, polls that snapshot every couple of seconds, and shows CPU, workers, events, and HTTP edges over a five-minute window.
 
-**Visual:** Probe loop: /readyz every two seconds, unhealthy grace, create replacement, drain old worker.
+### 3.8 Manager: why one VM
 
-**VO:** Self-healing is a separate path from autoscaling. Every two seconds the controller probes each worker's /readyz, and if a worker stays unhealthy past its grace period, the controller creates a replacement and drains the bad one, regardless of CPU.
+**Visual:** Crossed-out Kubernetes logo and managed instance-group autoscaler; highlight single manager VM and its SPOF note.
 
-### 3.9 Observability
+**VO:** We chose one manager and our own controller instead of Kubernetes or a managed instance-group autoscaler because at this size a cluster costs more than the app, and the controller gives us probes and xDS in the same loop. The tradeoff is that the manager is a single point of failure for control, and SSH to it is limited to our current admin IP.
 
-**Visual:** Manager boxes: Prometheus, Grafana, Alertmanager, alert-sink; GitHub Pages dashboard; snapshot API call.
+### 3.9 Layer 3: ingress with Envoy
 
-**VO:** For visibility, the manager runs Prometheus, Grafana, and Alertmanager, and it exposes a read-only snapshot API for the dashboard. The dashboard is static GitHub Pages, polls that snapshot every couple of seconds, and shows CPU, workers, events, and HTTP edges over a five-minute window.
+**Visual:** Two ingress VMs in zones b and c; Envoy config; TLS certificate; HTTP to HTTPS redirect; public route to gateway only.
 
-### 3.10 Security posture
+**VO:** Below the NLB sits the ingress layer: two fixed e2-medium VMs, one in each of two zones, running Envoy from Docker. Envoy terminates TLS with a Let's Encrypt certificate, redirects HTTP to HTTPS, and sends application traffic only to the gateway pool, with one read-only exception for the dashboard snapshot path to the manager.
 
-**Visual:** Firewall diagram: public 443 to ingress only; manager SSH from one IP; worker ports private.
+### 3.10 Ingress: discovery and decisions
 
-**VO:** Security was mostly about not exposing things. Workers have no public IPs, service accounts have narrow roles, SSH is limited to the current admin IP, and the manager is the only path into the ingress admin port.
+**Visual:** xDS gateway endpoints to ingress; admin port closed to public; note: fixed ingress, autoscaling deferred.
 
-### 3.11 Sharp edges
+**VO:** The ingress Envoys get their gateway endpoints from the manager over xDS, and they don't know auth or links exist; their admin port is reachable only from the manager. We kept them fixed instead of autoscaling because two e2-medium Envoys had enough headroom for our test loads, and the NLB health checks mean losing one doesn't lose the front door.
 
-**Visual:** README deferred improvements list; highlight manager SPOF, fixed ingress, min one, quota; note what we'd change.
+### 3.11 Layer 4: gateway and sidecar
 
-**VO:** We also know where the sharp edges are: the manager is a single point of failure, ingress is fixed, every pool has a minimum of one, and GCP quota caps the whole scaling story. If we kept going, the first fixes would be a proper quota bump, better signals for database-bound services, and maybe a managed database with backups.
+**Visual:** Gateway VM highlighted: gateway Go process plus local Envoy sidecar; sidecar on localhost; private IP; e2-standard-2.
 
-### 3.12 Hand-off
+**VO:** The lowest layer is the gateway pool: e2-standard-2 VMs, one to four, each running the gateway service plus a local Envoy sidecar on localhost. The sidecar isn't a separate VM; it's a container next to the gateway on the same host, and workers have no public IPs.
+
+### 3.12 Gateway: what the app routes
+
+**Visual:** Gateway route table: /api/auth to auth; /api/links and GET /{code} to links. Show public redirect, session-required link creation, stripped identity headers.
+
+**VO:** The gateway sends /api/auth to auth, and /api/links plus the redirect route to links. Redirects are public, link creation needs a valid session, and the gateway strips identity headers from incoming requests before forwarding.
+
+### 3.13 Gateway: sidecar load balancing
+
+**Visual:** Gateway app calls localhost. Sidecar has one cluster for auth and one for links; xDS pushes all healthy endpoints; requests spread across multiple worker instances.
+
+**VO:** This is where the gateway layer does its own load balancing. The gateway app doesn't do service discovery: its auth and links URLs point at the local sidecar, and that sidecar has a cluster for each service, filled by xDS with every healthy auth and links endpoint, and balances requests across them.
+
+### 3.14 Gateway: two endpoint views
+
+**Visual:** Manager xDS view: ingress gets gateway endpoints; gateway sidecars get auth and links. Highlight no hairpin and separate lists.
+
+**VO:** The sidecar only receives auth and links endpoints, while the ingress Envoy only receives gateway endpoints, so neither one gets the full list and internal calls don't hairpin back through ingress. We chose a per-gateway sidecar over one shared internal load balancer because it removes a hop and a failure domain.
+
+### 3.15 Gateway: readiness and scale-out
+
+**Visual:** Gateway readiness check includes sidecar admin; new gateway boots, gets sidecar, receives current auth and links endpoint lists; endpoints update automatically.
+
+**VO:** Gateway readiness includes the sidecar's admin ready check, so a gateway doesn't join the pool until its local proxy can route. When gateway CPU crosses target, the controller adds another gateway worker, and that new worker brings its own sidecar and gets the current auth and links endpoint lists automatically.
+
+### 3.16 Sharp edges
+
+**Visual:** README deferred improvements list: manager SPOF, fixed ingress, min one, quota; note what we'd change.
+
+**VO:** We also know the sharp edges: the manager is a single point of failure, ingress is fixed, every pool has a minimum of one, and GCP quota caps the whole scaling story. If we kept going, the first fixes would be a proper quota bump, better signals for database-bound services, and maybe a managed database with backups.
+
+### 3.17 Hand-off
 
 **Visual:** Cut to terminal running k6 and the dashboard beside it.
 
-**VO:** That's the design in one pass. Now let's actually push it and see what it does.
+**VO:** That's the design in one pass, layer by layer. Now let's actually push it and see what it does.
 
 ---
 
@@ -264,10 +296,10 @@ A four-part walkthrough of the build, the infrastructure decisions, and the test
 
 ## Short-cut guide
 
-- **Full cut, about 10 to 11 minutes:** use every block.
-- **Tighter cut, about 9 to 10 minutes:** drop 4.3 and 4.6. All Part 4 results are from the earlier full three-pool runs; establish that in 4.1 rather than implying they were recorded on the reduced stack.
+- **Full cut, about 12 to 13 minutes:** use every block.
+- **Tighter cut, about 11 to 12 minutes:** drop 4.3 and 4.6. All Part 4 results are from the earlier full three-pool runs; establish that in 4.1 rather than implying they were recorded on the reduced stack.
 - **If you have no archived auth footage:** drop 4.3 and 4.6. The gateway test, self-heal test, links test, and quota lesson still tell the story.
-- **If you need a hard stop under 8 minutes:** also tighten 3.2, 3.5, 3.7, and 4.5, or move the links DB finding into a separate video.
+- **If you need a hard stop under 10 minutes:** also tighten 3.2, 3.6, 3.8, 3.10, and 4.5, or move the links DB finding into a separate video.
 
 ## Fact sheet for the edit
 
