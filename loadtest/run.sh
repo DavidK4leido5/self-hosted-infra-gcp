@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One-command k6 launcher for the GCP autoscaling and self-heal tests.
-# Run from anywhere: bash loadtest/run.sh [gateway|smoke|auth|selfheal|help]
+# Run from anywhere: bash loadtest/run.sh [default|gateway|selfheal|smoke|auth|reset|help]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -11,7 +11,11 @@ usage() {
 Usage: bash loadtest/run.sh [mode] [pool]
 
 Modes:
-  gateway   (default) gateway autoscale test: 1500 redirects/s, 20s ramp, 140s hold.
+  default   (default) full-stack showcase load: 1500 redirects/s + 2 logins/s,
+            20s ramp, 120s hold, 15s ramp down.
+  gateway   gateway-only autoscale test: 1500 redirects/s, 20s ramp, 140s hold.
+  reset     wait for the baseline (all pools desired=1), then restart the controller
+            to clear dashboard history/events. No VMs are changed.
   smoke     short redirect smoke test (30 redirects/s, 20s total).
   auth      auth-only login test: 8 logins/s, 10s ramp, 110s hold.
             Stop with Ctrl+C once Auth shows 2 healthy workers under the current quota.
@@ -25,7 +29,7 @@ yavwojpk and is created through the API if needed, and the admin credentials are
 from ~/.config/shortener-gcp/admin.txt for auth mode and link creation.
 
 Optional overrides: BASE_URL, CODE, EMAIL, PASSWORD, K6_BIN, ADMIN_FILE, ANYCAST_IP,
-REGION, DEFAULT_CODE, SELFHEAL_RATE, SELFHEAL_DURATION, SELFHEAL_DELAY, SELFHEAL_TIMEOUT.
+REGION, DEFAULT_CODE, SSH_KEY, SELFHEAL_RATE, SELFHEAL_DURATION, SELFHEAL_DELAY, SELFHEAL_TIMEOUT.
 EOF
 }
 
@@ -117,6 +121,65 @@ snapshot_selfheal_count() {
   raw="$(curl -sS --max-time 10 "$BASE_URL/dashboard/snapshot" 2>/dev/null || true)"
   count="$(printf '%s' "$raw" | grep -o '"action":"self-heal"' | wc -l || true)"
   printf '%s' "${count//[[:space:]]/}"
+}
+
+
+wait_for_baseline() {
+  local tries=0 snap healthy running
+  while (( tries < 120 )); do
+    snap="$(curl -sS --max-time 10 "$BASE_URL/dashboard/snapshot" 2>/dev/null || true)"
+    healthy="$(printf '%s' "$snap" | grep -o '"state":"healthy"' | wc -l | tr -d ' ' || true)"
+    # Count every managed worker, including draining/STOPPING ones. Waiting only
+    # for RUNNING can restart the controller while a scale-in VM still exists,
+    # which makes it initialize desired=2 and immediately create another worker.
+    running="$(gcloud compute instances list --filter='labels.shortener-managed=true' --format='value(name)' 2>/dev/null | tr -d '\r' | sed '/^$/d' | wc -l | tr -d ' ' || true)"
+    if [ "${healthy:-0}" = "3" ] && [ "${running:-0}" = "3" ]; then
+      return 0
+    fi
+    sleep 2
+    tries=$((tries + 1))
+  done
+  return 1
+}
+
+reset_dashboard() {
+  echo "Waiting for baseline: all three pools desired=1 and 3 healthy workers..."
+  wait_for_baseline || die "pools did not return to the 1-worker baseline. Wait for any scale-down, then retry reset."
+  local manager_ip key
+  manager_ip="$(gcloud compute instances list --filter='name=shortener-manager' --format='value(networkInterfaces[0].accessConfigs[0].natIP)' 2>/dev/null | tr -d '\r' | head -1 || true)"
+  [ -n "$manager_ip" ] || die "Could not find the manager public IP."
+  key="${SSH_KEY:-$HOME/.ssh/shortener_gcp}"
+  [ -f "$key" ] || die "SSH key not found: $key (set SSH_KEY)."
+  echo "Restarting the controller to clear the 5-minute dashboard history and events..."
+  ssh -i "$key" -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 \
+    "dev@$manager_ip" 'sudo systemctl restart shortener-controller' || die "Could not restart controller on $manager_ip"
+  local tries=0 snap hcount
+  while (( tries < 30 )); do
+    snap="$(curl -sS --max-time 10 "$BASE_URL/dashboard/snapshot" 2>/dev/null || true)"
+    hcount="$(printf '%s' "$snap" | grep -o '"httpEdges"' | wc -l | tr -d ' ' || true)"
+    if printf '%s' "$snap" | grep -q '"events":\[\]' && [ "${hcount:-999}" -le 5 ]; then
+      echo "Dashboard reset: history/events cleared; workers untouched."
+      return 0
+    fi
+    sleep 1
+    tries=$((tries + 1))
+  done
+  die "Controller restarted but the snapshot did not reset in time; reload the dashboard and retry."
+}
+
+run_default() {
+  ensure_code
+  load_credentials
+  echo "Default full-stack showcase load: 1500 redirects/s + 2 logins/s; about 2m35s."
+  echo "This hits gateway, auth, and links. Under the current quota gateway consumes the single spare worker; auth and links stay below their 60% targets."
+  "$K6_BIN" run \
+    -e BASE_URL="$BASE_URL" -e CODE="$CODE" -e EMAIL="$EMAIL" -e PASSWORD="$PASSWORD" \
+    -e REDIRECT_TO=1500 -e LOGIN_TO=2 \
+    -e RAMP_UP=20s -e HOLD=120s -e RAMP_DOWN=15s \
+    -e PRE_VUS_REDIRECTS=150 -e MAX_VUS_REDIRECTS=600 \
+    -e PRE_VUS_LOGINS=20 -e MAX_VUS_LOGINS=40 \
+    --summary-export "${SUMMARY_EXPORT:-$HOME/k6-default-summary.json}" \
+    loadtest/autoscale.js
 }
 
 run_gateway() {
@@ -258,10 +321,10 @@ run_selfheal() {
   return 1
 }
 
-mode="${1:-gateway}"
+mode="${1:-default}"
 case "$mode" in
   help|-h|--help) usage; exit 0 ;;
-  gateway|smoke|auth|selfheal) ;;
+  default|gateway|smoke|auth|selfheal|reset) ;;
   *) usage >&2; die "unknown mode: $mode" ;;
 esac
 shift || true
@@ -271,8 +334,10 @@ discover_base
 echo "Base URL: $BASE_URL"
 
 case "$mode" in
+  default) run_default ;;
   gateway) run_gateway ;;
   smoke) run_smoke ;;
   auth) run_auth ;;
   selfheal) run_selfheal "${1:-links}" ;;
+  reset) reset_dashboard ;;
 esac

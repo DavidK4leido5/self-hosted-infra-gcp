@@ -1,0 +1,20 @@
+T-048 default full-stack showcase test (2026-12-24)
+Command: bash showcase/03-default.sh  (reset -> bash loadtest/run.sh default)
+Load: 1500 redirects/s + 2 logins/s; 20s ramp, 120s hold, 15s ramp down.
+
+k6 summary:
+  requests/iterations: 206,969 at 1,334.82/s
+  http_req_failed: 0.00% (0 of 206,969)
+  checks: 100.00%, 413,646 of 413,646
+  http_req_duration: avg 62.93ms, p90 72.37ms, p95 75.14ms, p99 88.58ms
+  dropped_iterations: 97
+  VUs max: 120; vus_max: 228
+  k6 exit 0
+
+Snapshot peaks: gateway CPU 67.49%, auth 30.99%, links 27.85%.
+Snapshot HTTP edge peaks: ingress-gateway 1502 rps / p95 9.94ms; gateway-auth 2.0 rps / p95 487.5ms; gateway-links 1500 rps / p95 9.88ms. Errors 0% on all edges in the saved last point; k6 0% overall.
+Event: scale-up gateway 1 -> 2, reason Average CPU 65.8% at or above 60% target; durationSec 96.
+Auth and links stayed below 60% CPU and desired=1. This is expected under current quota: gateway takes the single spare e2-standard-2. Links autoscaling is not shown by this default test.
+After the test gateway was desired=2, both gateway workers healthy; run.sh reset waits for the 1-worker baseline before clearing history.
+
+Artifacts: T-048-default-showcase.png (dashboard at gateway 2 workers), T-048-default-showcase.log (k6 output).

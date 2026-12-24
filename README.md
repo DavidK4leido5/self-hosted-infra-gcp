@@ -209,11 +209,12 @@ limits and deferred improvements:
   self-heal; raising `min` would trade cost for availability.
 - **GCP quota for multi-pool autoscaling.** The project default is 12 global
   `CPUS_ALL_REGIONS` and 8 instances. The baseline uses 9 CPU quota units and 6
-  instances, so only one extra `e2-standard-2` fits at a time. Reaching the
+  instances, so only one extra `e2-standard-2` fits at a time. Scaling all three
+  pools by one worker each needs 15 CPU units and 9 instances; reaching the
   configured maxima (4 gateway, 3 auth, 4 links) needs 28 CPU units and 14
-  instances. A Cloud Quotas request for 32 CPUs / 16 instances was granted only
-  the defaults (12 / 8). Raise both limits before relying on simultaneous
-  scale-out.
+  instances. A Cloud Quotas preference for 32 CPUs / 16 instances was granted
+  only the defaults (12 / 8), and a later 15 CPU / 9 instance preference was
+  denied. Raise both limits before relying on simultaneous scale-out.
 - **Links DB connection pool and the CPU autoscaling signal.** `pgxpool` defaults
   to `max(4, NumCPU) = 4` connections per links worker. At about 1.4k direct
   redirects/s that produced about 1 s p95 while host CPU stayed near 28%, below
@@ -333,12 +334,37 @@ Reload Envoy after editing the local config:
 From Git Bash, `loadtest/run.sh` wraps the k6 tests and the GCP lookups they
 need:
 
-    bash loadtest/run.sh              # gateway autoscale test (default)
+    bash loadtest/run.sh              # default full-stack showcase
+    bash loadtest/run.sh default      # 1,500 redirects/s + 2 logins/s, about 2m35s
+    bash loadtest/run.sh gateway      # gateway-only autoscale test, 1,500 redirects/s
     bash loadtest/run.sh smoke        # short redirect smoke test, 30 rps for 20s
     bash loadtest/run.sh auth         # auth-only login test
     bash loadtest/run.sh selfheal     # links self-heal test (default pool)
     bash loadtest/run.sh selfheal gateway
+    bash loadtest/run.sh reset        # clear dashboard history/events, no VM changes
     bash loadtest/run.sh help
+
+Default (no argument) is the full-stack showcase: `loadtest/autoscale.js` at
+1,500 redirects/s and 2 logins/s with a 20s ramp, 120s hold, and 15s ramp down
+(`PRE_VUS_REDIRECTS=150`, `MAX_VUS_REDIRECTS=600`, `PRE_VUS_LOGINS=20`,
+`MAX_VUS_LOGINS=40`). It requires a working link and admin credentials and
+drives gateway and links through redirects and gateway and auth through logins.
+Under the current quota the gateway consumes the single spare worker while auth
+and links stay below the 60% target (about 31% and 28%), so the default run does
+not show links autoscaling. The 2026-12-24 run is documented in
+[docs/testing/runs/T-048-default-showcase-report.md](docs/testing/runs/T-048-default-showcase-report.md).
+
+`gateway` is the explicit gateway-only autoscale test: 1,500 redirects/s, no
+logins, 20s ramp, 140s hold, 15s ramp down. `reset` waits for the baseline
+(three healthy workers in the snapshot and three `shortener-managed`
+instances in gcloud, including any draining/STOPPING worker), restarts `shortener-controller` on the manager VM over SSH
+using `~/.ssh/shortener_gcp` (override `SSH_KEY`), and waits until the snapshot
+has no events and at most five `httpEdges` history points. It clears the
+dashboard's five-minute history and events but changes no VMs.
+
+`showcase/01-gateway.sh`, `showcase/02-selfheal.sh`, and
+`showcase/03-default.sh` each run `reset` and then the matching mode. See
+[showcase/README.md](showcase/README.md) for the three-scene runbook.
 
 The wrapper exists because k6 cannot call gcloud or read local credential
 files. It discovers the URL itself: it reads the anycast IP from the
@@ -346,11 +372,11 @@ files. It discovers the URL itself: it reads the anycast IP from the
 `https://<ip>.sslip.io`. It uses the default code `yavwojpk` and, if that does
 not return 302, creates a link through the admin API. It reads
 `~/.config/shortener-gcp/admin.txt` (line 1 email, line 2 password) only for
-auth mode and link creation, and never prints credentials. k6 is expected at
-`/c/Program Files/k6/k6.exe`, then on `PATH`. Override any of this with
-`BASE_URL`, `CODE`, `EMAIL`, `PASSWORD`, `K6_BIN`, `ADMIN_FILE`, `ANYCAST_IP`,
-`REGION`, `DEFAULT_CODE`, `SELFHEAL_RATE`, `SELFHEAL_DURATION`,
-`SELFHEAL_DELAY`, or `SELFHEAL_TIMEOUT`.
+auth mode, the default full-stack mode, and link creation, and never prints
+credentials. k6 is expected at `/c/Program Files/k6/k6.exe`, then on `PATH`.
+Override any of this with `BASE_URL`, `CODE`, `EMAIL`, `PASSWORD`, `K6_BIN`,
+`ADMIN_FILE`, `ANYCAST_IP`, `REGION`, `DEFAULT_CODE`, `SSH_KEY`,
+`SELFHEAL_RATE`, `SELFHEAL_DURATION`, `SELFHEAL_DELAY`, or `SELFHEAL_TIMEOUT`.
 
 `selfheal` is an outage test, not a zero-downtime test. It runs
 `loadtest/redirect.js` at 50 redirects/s constant for 110s with
@@ -376,8 +402,10 @@ valid link code, and set `TARGET_URL` if the link does not target
 `loadtest/autoscale.js` is the mixed public-path test used for the dashboard
 scale-up report: redirects go ingress -> gateway -> links, and valid logins go
 ingress -> gateway -> auth (Argon2id). Set `REDIRECT_TO=0` or `LOGIN_TO=0` to
-disable one scenario. The scripts use arrival-rate scenarios and can be sized
-with `RAMP_UP`, `HOLD`, `RAMP_DOWN`, `PRE_VUS_*`, and `MAX_VUS_*`:
+disable one scenario. The default mode runs it at 1,500 redirects/s plus 2
+logins/s; `gateway` runs it with `LOGIN_TO=0`. The scripts use arrival-rate
+scenarios and can be sized with `RAMP_UP`, `HOLD`, `RAMP_DOWN`, `PRE_VUS_*`,
+and `MAX_VUS_*`:
 
     k6 run -e BASE_URL=https://<anycast-ip>.sslip.io -e CODE=<code> -e EMAIL=<admin-email> -e PASSWORD=<admin-password> -e REDIRECT_TO=1500 -e LOGIN_TO=0 -e RAMP_UP=20s -e HOLD=140s -e RAMP_DOWN=15s loadtest/autoscale.js
     k6 run -e BASE_URL=https://<anycast-ip>.sslip.io -e CODE=<code> -e EMAIL=<admin-email> -e PASSWORD=<admin-password> -e REDIRECT_TO=0 -e LOGIN_TO=8 -e RAMP_UP=10s -e HOLD=110s -e RAMP_DOWN=10s loadtest/autoscale.js
