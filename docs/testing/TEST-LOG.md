@@ -655,3 +655,10 @@ this file. A retest gets a new ID and references the original test.
 - Command: `bash loadtest/run.sh reset && bash loadtest/run.sh capacity`
 - Result: no thresholds by design. 2,600 rps is clean from T-049; the knee is between 2,600 and about 3,000 rps. At the 3,600 target the system delivered 3,611 rps with 7.06% errors and 2.04s p95. Highest delivered throughput was about 3,700 rps, not healthy.
 - Evidence: [runs/T-050-capacity-staircase-report.md](runs/T-050-capacity-staircase-report.md), [runs/T-050-capacity-staircase-k6.txt](runs/T-050-capacity-staircase-k6.txt), [runs/T-050-capacity-staircase-summary.json](runs/T-050-capacity-staircase-summary.json), [runs/T-050-capacity-staircase.png](runs/T-050-capacity-staircase.png)
+
+## T-051: gateway self-heal
+
+- Date: 2026-12-24
+- Command: `SELFHEAL_DURATION=180s SELFHEAL_TIMEOUT=300 bash loadtest/run.sh selfheal gateway` after reset
+- Result: PASS. Deleted the only gateway worker at 50 rps; first 503 at 6s, 302 again at 207s (201s outage); replacement `shortener-gateway-d8388c`; self-heal event duration 168s; k6 9,001 requests, 92.73% failed, 7.26% of checks passed (expected with min=1).
+- Evidence: [runs/T-051-selfheal-gateway-report.md](runs/T-051-selfheal-gateway-report.md), [runs/T-051-selfheal-gateway.txt](runs/T-051-selfheal-gateway.txt), [runs/T-051-selfheal-gateway.png](runs/T-051-selfheal-gateway.png)

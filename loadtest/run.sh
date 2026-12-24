@@ -259,7 +259,7 @@ run_selfheal() {
   local before; before="$(snapshot_selfheal_count)"
   local duration="${SELFHEAL_DURATION:-}"
   if [ -z "$duration" ]; then
-    if [ "$pool" = "gateway" ]; then duration=150s; else duration=110s; fi
+    if [ "$pool" = "gateway" ]; then duration=240s; else duration=110s; fi
   fi
   local log="$(mktemp "${TMPDIR:-/tmp}/k6-selfheal.XXXXXX.log")"
   local rate="${SELFHEAL_RATE:-50}"
@@ -286,8 +286,12 @@ run_selfheal() {
   gcloud compute instances delete "$worker" --zone="$zone" --quiet >"$delete_log" 2>&1 &
   local delete_pid=$!
   echo "Delete requested; watching for the outage and the replacement..."
-  local failure_seen=0 recovered=0 first_failure_ts=0 code deadline
-  deadline=$((SECONDS + ${SELFHEAL_TIMEOUT:-180}))
+  local failure_seen=0 recovered=0 first_failure_ts=0 code deadline timeout
+  timeout="${SELFHEAL_TIMEOUT:-}"
+  if [ -z "$timeout" ]; then
+    if [ "$pool" = "gateway" ]; then timeout=360; else timeout=180; fi
+  fi
+  deadline=$((SECONDS + timeout))
   while (( SECONDS < deadline )); do
     code="$(http_code "$BASE_URL/$CODE")"
     if [ "$code" != "302" ]; then

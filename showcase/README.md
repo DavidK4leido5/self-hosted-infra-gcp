@@ -33,7 +33,7 @@ gateway worker, and one links worker.
 | Scene | Command | k6 part | What it does |
 | --- | --- | --- | --- |
 | 1 | `bash showcase/01-gateway.sh` | about 3 min (`20s` ramp, `140s` hold, `15s` ramp down) | Reset, then `run.sh gateway`: 1,500 redirects/s through ingress -> gateway -> links. The clean gateway-only autoscale scene. |
-| 2 | `bash showcase/02-selfheal.sh` | about 2 min when recovery is prompt (`110s` k6; probe waits up to `180s`) | Reset, then `run.sh selfheal` (links pool): 50 redirects/s, deletes the only links worker 8s in, watches for the outage and replacement. |
+| 2 | `bash showcase/02-selfheal.sh` | about 2 min for links when recovery is prompt (`110s` k6; probe waits up to `180s`) | Reset, then `run.sh selfheal` (links pool): 50 redirects/s, deletes the only links worker 8s in, watches for the outage and replacement. Use `bash showcase/02-selfheal.sh gateway` for the gateway variant: 240s k6 and a 360s probe timeout. |
 | 3 | `bash showcase/03-default.sh` | about 5m35s (`1500` rps for 150s, then `2600` rps for 120s; `20s` and `30s` ramps; `15s` ramp down) | Reset, then `run.sh default`: two-stage redirect load through gateway and links, with no login traffic and both pools capped at two. |
 
 ### Scene 1: gateway autoscale
@@ -50,7 +50,7 @@ Expected numbers from T-046 (recorded on the full three-pool topology):
 1 -> 2 -> 1. This scene exercises only gateway autoscaling; links stays at
 desired=1 because of the quota and the redirect-only load.
 
-### Scene 2: links self-heal
+### Scene 2: links self-heal (and gateway variant)
 
 Watch Running workers for links step 1 -> 0 -> 1, the HTTP edge error rates
 for `Ingress -> Gateway` and `Gateway -> Links` spike, and Pool events show a
@@ -65,8 +65,16 @@ scale event.
 
 This is a real outage, not a zero-downtime test: the only links worker is
 deleted on purpose and redirects fail until the controller replaces it. The
-self-heal path is unchanged by the auth removal. The `selfheal gateway` pool
-option exists but has not been run.
+self-heal path is unchanged by the auth removal.
+
+The gateway variant (`bash showcase/02-selfheal.sh gateway`) deletes the only
+gateway worker at 50 rps. T-051: first 503 at 6s, 302 again at 207s (201s
+outage), replacement `shortener-gateway-d8388c`, self-heal event duration 168s;
+k6 9,001 requests, 92.73% failed, 7.26% of checks passed. Gateway is slower
+to replace than links, so its outage is longer. See
+[T-051-selfheal-gateway-report.md](../docs/testing/runs/T-051-selfheal-gateway-report.md).
+If gateway were already at 2 workers, deleting one would leave the other serving;
+that case has not been measured.
 
 ### Scene 3: default capped gateway+links showcase
 

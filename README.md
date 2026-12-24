@@ -424,17 +424,23 @@ Override any of this with `BASE_URL`, `CODE`, `EMAIL`, `PASSWORD`, `K6_BIN`,
 `SELFHEAL_RATE`, `SELFHEAL_DURATION`, `SELFHEAL_DELAY`, or `SELFHEAL_TIMEOUT`.
 
 `selfheal` is an outage test, not a zero-downtime test. It runs
-`loadtest/redirect.js` at 50 redirects/s constant for 110s with
-`--no-thresholds`, waits 8s, then deletes the single RUNNING links worker
+`loadtest/redirect.js` at 50 redirects/s constant, 110s for links and 240s for
+gateway with `--no-thresholds`, waits 8s, then deletes the single RUNNING worker
 while probing the redirect URL every 2s. It passes when it sees a non-302
 response and then a 302 again, a new worker name, and a new self-heal event in
 the public snapshot. It refuses to start unless the target pool has exactly
 one RUNNING worker. Because the pool minimum is 1, deleting that worker causes
 a real outage and a high failure rate until the controller replaces it. The
-optional second argument is `links` (default) or `gateway`; `gateway` is wired
-but has not been run. The 2026-12-24 links run is documented in
+optional second argument is `links` (default) or `gateway`; `showcase/02-selfheal.sh
+gateway` selects the gateway variant. The 2026-12-24 links run is documented in
 [docs/testing/runs/T-047-selfheal-report.md](docs/testing/runs/T-047-selfheal-report.md)
-(recorded on the full three-pool topology; the links path is unchanged).
+(recorded on the full three-pool topology; the links path is unchanged). The
+gateway run is in
+[docs/testing/runs/T-051-selfheal-gateway-report.md](docs/testing/runs/T-051-selfheal-gateway-report.md):
+first 503 at 6s, 302 again at 207s (201s outage), replacement
+`shortener-gateway-d8388c`, self-heal event duration 168s. Gateway now defaults
+to a 240s k6 run and a 360s probe timeout because replacing it is slower than
+replacing links.
 
 ### Raw k6 scripts (advanced)
 
