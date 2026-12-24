@@ -244,7 +244,8 @@ limits and deferred improvements:
   redirects/s for 150s, then 2,600 redirects/s for 120s. Gateway scales 1 -> 2
   and links scales 1 -> 2; both pools stay at their max of 2. At 2,600 rps
   gateway holds about 60-62% CPU without a third worker, and the k6 thresholds
-  pass. T-049 is the evidence. T-048 is historical: it ran the old 1,500
+  pass. GCP Monitoring shows ingress at about 70-80% CPU at that point, so
+  ingress is already a co-bottleneck. T-049 is the evidence. T-048 is historical: it ran the old 1,500
   redirects/s + 2 logins/s default on the full three-pool topology and did not
   exercise links scaling.
 - **Dashboard event fidelity and history.** The collector derives events from
@@ -404,7 +405,9 @@ then steps through 3,000, 3,300, 3,600, and 4,000 redirects/s for 45s each
 with 15s ramps. Thresholds are disabled so saturation is visible as data; the
 run takes about 8m55s. T-050 result: 2,600 rps is clean; at the 3,600 target
 the system delivered 3,611 rps with 7.06% errors and 2.04s p95, and the 4,000
-target delivered less useful work while errors remained. See
+target delivered less useful work while errors remained. Both ingress VMs and
+gateway hit their CPU ceiling at the top end (ingress near 100%, gateway
+82-94%, links near 32%), so ingress and gateway are co-bottlenecks. See
 [docs/testing/runs/T-050-capacity-staircase-report.md](docs/testing/runs/T-050-capacity-staircase-report.md).
 
 The wrapper exists because k6 cannot call gcloud or read local credential

@@ -304,7 +304,7 @@ A four-part walkthrough of the build, the infrastructure decisions, and the test
 ## Fact sheet for the edit
 
 - Capped default (T-049): 1,500 then 2,600 redirects per second; 633,509 requests, 0 failed, p95 76.61 ms; gateway and links both scaled 1 to 2; at 2,600 rps gateway held about 60.6 to 62.3 percent CPU at the two-worker cap.
-- Capacity staircase (T-050): 2,600 rps is the clean point; the knee is between 2,600 and about 3,000 rps. At the 3,600 target the system delivered 3,611 rps with 7.06 percent errors and 2.04s p95; the highest delivered throughput was about 3,700 rps, not healthy. Gateway CPU reached 82 to 88 percent while links stayed near 21 to 22 percent.
+- Capacity staircase (T-050): 2,600 rps is the clean point; the knee is between 2,600 and about 3,000 rps. At the 3,600 target the system delivered 3,611 rps with 7.06 percent errors and 2.04s p95; the highest delivered throughput was about 3,700 rps, not healthy. Both ingress VMs reached about 100 percent CPU while gateway reached 82 to 94 percent and links stayed near 32 percent, so ingress and gateway are co-bottlenecks.
 - Gateway test: 1,500 redirects per second, 236,638 requests, 0 failures, p95 about 102 ms, gateway CPU about 67.5 percent, scale 1 to 2, post-scale CPU about 37 percent.
 - Full-stack default (earlier three-pool run): 1,500 redirects per second plus 2 logins per second, 206,969 requests, 0 failures, p95 75.14 ms, gateway 1 to 2, auth 30.99 percent CPU, links 27.85 percent CPU.
 - Self-heal: 50 redirects per second, 5,501 requests, first 503 after 5 seconds, 302 restored after 100 seconds, 95-second observed outage, 87.16 percent failed requests, replacement links worker, self-heal event.

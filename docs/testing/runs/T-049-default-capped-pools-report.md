@@ -29,6 +29,7 @@
 - Stage 2 (2,600 rps): gateway stayed at 2 workers with CPU about 60.6-62.3%, above the 60% target. Because the pool max is 2, it did not scale again; this is the intended capped behavior.
 - Links reached 2 workers and stayed at 2; CPU was about 19-31%. Its CPU is lower because the service waits on Postgres; links target is 20%.
 - Peak pool CPU during the run: gateway 67.2%, links 31.8%. Peak HTTP latency 9 ms, peak error rate 0.00%.
+- GCP Monitoring CPU for the 2,600 rps stage: ingress-1 peaked at 70.4% and ingress-2 at 80.0%, higher than the gateway pool (about 61%) and links. Ingress is already a co-bottleneck at the clean operating point.
 - Scale-down 2 -> 1 happened for both pools after load ended; the stack returned to the two-worker baseline.
 - Uses 11 of 12 global CPU quota units and 7 of 8 instances (`CPUS_ALL_REGIONS` is still the binding 12 limit; regional CPUS 32 is not). No quota error occurred because both pools were capped at 2.
 - Dashboard evidence: [T-049-default-capped-pools.png](T-049-default-capped-pools.png). It was captured near the end of scale-down; the event rows and k6 summary carry the measured numbers.

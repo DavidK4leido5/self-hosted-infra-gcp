@@ -34,7 +34,7 @@ Dashboard samples are rolling windows, so the first high-stage average still con
 - Gateway scaled 1 -> 2 at 66.2% CPU; new worker healthy after 104s. Links scaled 1 -> 2 at 20.1% CPU; new worker healthy after 47s.
 - The 3,600-target step delivered the highest throughput, about 3,611 rps, but with 7.06% failed requests and 2.04s p95.
 - At the 4,000 target, delivered throughput fell to 3,488 rps while errors remained 4%: added offered load turned into queueing rather than useful service.
-- Gateway is the CPU bottleneck at the top end: 82-88% CPU while links stayed near 21-22%. Links is still waiting on Postgres.
+- At the top end both ingress VMs and gateway are saturated: GCP Monitoring shows ingress-1 at 99.8% and ingress-2 at 101.1% (e2-medium is shared-core, so values near or above 100% mean no headroom), gateway workers at 80.8% and 93.9%, and links near 32%. Gateway is not the sole bottleneck; ingress and gateway are co-bottlenecks.
 
 ## Interpretation
 
